@@ -15,13 +15,14 @@ serialize_num :: proc(num: ^u32, offset: ^u32, buf: []u8) {
 	endian.unchecked_put_u32le(buf[offset^:offset^ + 4], num^)
 }
 
-serialize :: proc(val: User, buf: []u8, offset: ^u32) {
-	endian.unchecked_put_u32le(buf[offset^:], val.id)
-	offset^ += 4
+serialize :: proc(val: User, buf: []u8, offset: u32) {
+	off := offset
+	endian.unchecked_put_u32le(buf[off:], val.id)
+	off += 4
 
-	endian.unchecked_put_u32le(buf[offset^:], u32(len(val.name)))
-	offset^ += 4
+	endian.unchecked_put_u32le(buf[off:], u32(len(val.name)))
+	off += 4
 
-	copy(buf[offset^:], transmute([]u8)val.name)
-	offset^ += u32(len(val.name))
+	copy(buf[off:], transmute([]u8)val.name)
+	off += u32(len(val.name))
 }

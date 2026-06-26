@@ -50,39 +50,47 @@ get_last_page :: proc(pager: ^Pager) -> (page: Page, err: utils.Error) {
 	return init_page(pager.buffer, pager.pages_count), nil
 }
 
-get_page_by_num :: proc(pager: ^Pager, num: u32) -> (page: Page, err: utils.Error) {
-	reset_pager_buf(pager)
-	page_offset := num - 1 >= 1 ? num - 1 : 0
-	bytes_read := utils.read_file_with_offset(
-		pager.db_file,
-		i64(u32(page_offset) * pager.total_page_size),
-		pager.buffer,
-	) or_return
-	return init_page(pager.buffer, u32(num)), nil
-}
-
+@(private)
 update_page_size :: proc(page: ^Page, size: ^u32) {
 	offset := u32(0)
 	codec.serialize_num(size, &offset, page.buffer)
 }
 
-insert_row :: proc(pager: ^Pager, row: codec.User) -> Page {
+@(private)
+allocate_page :: proc(pager: ^Pager, bytes_required: u32) -> Page {
 	page, _ := get_last_page(pager)
 	bytes_used := get_page_used_bytes(&page)
 	bytes_used = bytes_used == 0 ? pager.page_header_size : bytes_used
 	bytes_remaining := pager.total_page_size - bytes_used
-	row_size := u32(codec.get_serialized_size(row))
 
-	if bytes_remaining < row_size {
+	if bytes_remaining < bytes_required {
 		page = get_new_page(pager)
 		bytes_used = pager.page_header_size
-		bytes_remaining := pager.total_page_size - bytes_used
 	}
 
-	new_page_size := bytes_used + row_size
-	update_page_size(&page, &new_page_size)
+	update_page_size(&page, &bytes_used)
+	return page
+}
 
-	codec.serialize(row, pager.buffer, &bytes_used)
+get_page_by_id :: proc(pager: ^Pager, id: u32) -> (page: Page, err: utils.Error) {
+	reset_pager_buf(pager)
+	page_offset := id - 1 >= 1 ? id - 1 : 0
+	bytes_read := utils.read_file_with_offset(
+		pager.db_file,
+		i64(u32(page_offset) * pager.total_page_size),
+		pager.buffer,
+	) or_return
+	return init_page(pager.buffer, u32(id)), nil
+}
+
+insert_row :: proc(pager: ^Pager, row: codec.User) -> Page {
+	row_size := u32(codec.get_serialized_size(row))
+	page := allocate_page(pager, row_size)
+	bytes_used := get_page_used_bytes(&page)
+
+	codec.serialize(row, pager.buffer, bytes_used)
+	total_size := (bytes_used + row_size)
+	update_page_size(&page, &total_size)
 	return page
 }
 
@@ -98,7 +106,7 @@ flush_page :: proc(pager: ^Pager, page: ^Page) -> utils.Error {
 
 
 find_row_by_id :: proc(pager: ^Pager, page_id: u32, id: u32) -> bool {
-	page, _ := get_page_by_num(pager, page_id)
+	page, _ := get_page_by_id(pager, page_id)
 	bytes_used := get_page_used_bytes(&page)
 	pos := u32(pager.page_header_size)
 	for pos < bytes_used {
@@ -116,4 +124,9 @@ find_row_by_id :: proc(pager: ^Pager, page_id: u32, id: u32) -> bool {
 	}
 
 	return false
+}
+
+get_total_pages :: proc(pager: ^Pager) -> u32 {
+	file_size, _ := utils.get_file_size(pager.db_file)
+	return u32(file_size) / pager.total_page_size
 }

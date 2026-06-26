@@ -3,8 +3,8 @@ package pager
 import "core:encoding/endian"
 
 Page :: struct {
-	buffer:      []u8,
-	page_number: u32,
+	buffer:  []u8,
+	page_id: u32,
 }
 
 get_page_used_bytes :: proc(page: ^Page) -> u32 {
@@ -13,5 +13,5 @@ get_page_used_bytes :: proc(page: ^Page) -> u32 {
 
 @(private)
 init_page :: proc(buf: []u8, num: u32) -> Page {
-	return Page{buffer = buf, page_number = num}
+	return Page{buffer = buf, page_id = num}
 }

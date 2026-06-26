@@ -32,3 +32,8 @@ write_file_with_offset :: proc(
 	n := os.write(file, buf) or_return
 	return n, os.ERROR_NONE
 }
+
+get_file_size :: proc(file_name: string) -> (size: i64, err: os.Error) {
+	file_info := os.stat(file_name, context.allocator) or_return
+	return file_info.size, nil
+}
