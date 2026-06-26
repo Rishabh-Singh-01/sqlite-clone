@@ -1,24 +1,28 @@
 package main
 
+import "core:encoding/json"
 import "core:os"
-import "storage"
+import "storage/codec"
+import "storage/pager"
 
 main :: proc() {
-	user := storage.User {
-		id   = 15,
-		name = "Yo",
-	}
-	serializer := storage.Serializer {
-		buf = make([dynamic]u8),
+	users: []codec.User
+	user_json, _ := os.read_entire_file("resources/mock_user_table.json", context.allocator)
+	_ = json.unmarshal(user_json, &users)
+
+	pager_instance := pager.Pager{}
+	pager.init(&pager_instance)
+	page := pager.Page{}
+	for user in users {
+		page = pager.insert_row(&pager_instance, user)
+		pager.flush_page(&pager_instance, &page)
 	}
 
-	storage.Write_buf(&serializer, user)
-	ok := os.write_entire_file("db/test.bin", serializer.buf[:])
+	// page, _ = pager.get_page_by_num(&pager_instance, 1)
+	// offset :=
+	// 	(page.page_number - 1) * pager_instance.total_page_size + pager_instance.page_header_size
+	// codec.read_row(page.buffer, &offset)
 
-	bytes, _ := os.read_entire_file("db/test.bin", context.allocator)
-	deserializer := storage.Deserializer {
-		data = bytes,
-		pos  = 0,
-	}
-	storage.Read_file(&deserializer)
+	// TODO: purposely made the page as harcoded 1
+	pager.find_row_by_id(&pager_instance, 1, 10)
 }
