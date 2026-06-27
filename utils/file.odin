@@ -1,5 +1,6 @@
 package utils
 
+import "core:encoding/endian"
 import "core:os"
 
 // TODO: Error handling Required

@@ -21,8 +21,8 @@ reset_pager_buf :: proc(pager: ^Pager) {
 
 init :: proc(pager: ^Pager) {
 	pager.db_file = "db/test.bin"
-	pager.total_page_size = 4096
-	pager.page_header_size = 4
+	pager.total_page_size = 8192
+	pager.page_header_size = 8
 	pager.pages_count = 0
 	pager.buffer = make([]u8, pager.total_page_size)
 }
@@ -35,7 +35,13 @@ destroy :: proc(pager: ^Pager) {
 get_new_page :: proc(pager: ^Pager) -> Page {
 	reset_pager_buf(pager)
 	pager.pages_count += 1
-	return init_page(pager.buffer, pager.pages_count)
+	return init_page(
+		buf = pager.buffer,
+		id = pager.pages_count,
+		free_space_start = pager.page_header_size,
+		free_space_end = pager.total_page_size,
+		total_size = pager.total_page_size,
+	)
 }
 
 @(private)
@@ -47,28 +53,34 @@ get_last_page :: proc(pager: ^Pager) -> (page: Page, err: utils.Error) {
 		i64(page_offset * pager.total_page_size),
 		pager.buffer,
 	) or_return
-	return init_page(pager.buffer, pager.pages_count), nil
+	free_space_start := codec.convert_buf_into_u32le(pager.buffer, 0, pager.page_header_size / 2)
+	free_space_end := codec.convert_buf_into_u32le(
+		pager.buffer,
+		pager.page_header_size / 2,
+		pager.page_header_size / 2,
+	)
+	return init_page(
+			buf = pager.buffer,
+			id = pager.pages_count,
+			free_space_start = free_space_start,
+			free_space_end = free_space_end,
+			total_size = pager.total_page_size,
+		),
+		nil
 }
 
 @(private)
-update_page_size :: proc(page: ^Page, size: ^u32) {
+update_page_size :: proc(page: ^Page, size: u32) {
 	offset := u32(0)
-	codec.serialize_num(size, &offset, page.buffer)
+	codec.serialize_num(size, 0, page.buffer)
 }
 
 @(private)
 allocate_page :: proc(pager: ^Pager, bytes_required: u32) -> Page {
 	page, _ := get_last_page(pager)
-	bytes_used := get_page_used_bytes(&page)
-	bytes_used = bytes_used == 0 ? pager.page_header_size : bytes_used
-	bytes_remaining := pager.total_page_size - bytes_used
-
-	if bytes_remaining < bytes_required {
+	if !can_insert_row(&page, bytes_required) {
 		page = get_new_page(pager)
-		bytes_used = pager.page_header_size
 	}
-
-	update_page_size(&page, &bytes_used)
 	return page
 }
 
@@ -80,17 +92,27 @@ get_page_by_id :: proc(pager: ^Pager, id: u32) -> (page: Page, err: utils.Error)
 		i64(u32(page_offset) * pager.total_page_size),
 		pager.buffer,
 	) or_return
-	return init_page(pager.buffer, u32(id)), nil
+	free_space_start := codec.convert_buf_into_u32le(pager.buffer, 0, pager.page_header_size / 2)
+	free_space_end := codec.convert_buf_into_u32le(
+		pager.buffer,
+		pager.page_header_size / 2,
+		pager.page_header_size / 2,
+	)
+	return init_page(
+			buf = pager.buffer,
+			id = u32(id),
+			free_space_start = free_space_start,
+			free_space_end = free_space_end,
+			total_size = pager.total_page_size,
+		),
+		nil
 }
 
 insert_row :: proc(pager: ^Pager, row: codec.User) -> Page {
 	row_size := u32(codec.get_serialized_size(row))
 	page := allocate_page(pager, row_size)
-	bytes_used := get_page_used_bytes(&page)
-
-	codec.serialize(row, pager.buffer, bytes_used)
-	total_size := (bytes_used + row_size)
-	update_page_size(&page, &total_size)
+	row_offset := update_page_row(&page, row_size, row)
+	update_page_slot(&page, row_offset, row_size)
 	return page
 }
 
@@ -104,23 +126,23 @@ flush_page :: proc(pager: ^Pager, page: ^Page) -> utils.Error {
 	return nil
 }
 
-
 find_row_by_id :: proc(pager: ^Pager, page_id: u32, id: u32) -> bool {
 	page, _ := get_page_by_id(pager, page_id)
-	bytes_used := get_page_used_bytes(&page)
+	slots_count := get_page_slots_count(&page)
+	visited_slots_count := u32(0)
 	pos := u32(pager.page_header_size)
-	for pos < bytes_used {
-		actual_id, _ := endian.get_u32(page.buffer[pos:pos + 4], .Little)
+	for visited_slots_count < slots_count {
+		row_offset := codec.convert_buf_into_u32le(page.buffer, pos, get_page_slot_size(&page) / 2)
+		pos += get_page_slot_size(&page)
+		actual_id, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
 		if actual_id == id {
-			fmt.println("Found the row by id")
-			codec.read_row(page.buffer, &pos)
+			codec.read_row(page.buffer, &row_offset)
 			return true
 		}
 
-		pos += 4
-		str_len, _ := endian.get_u32(page.buffer[pos:pos + 4], .Little)
-		pos += 4
-		pos += u32(str_len)
+		row_offset += 4
+		str_len, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
+		visited_slots_count += 1
 	}
 
 	return false
