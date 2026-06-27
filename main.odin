@@ -18,7 +18,6 @@ main :: proc() {
 		pager.flush_page(&pager_instance, &page)
 	}
 
-	// TODO: purposely made the page as harcoded 1
-	pager.find_row_by_id(&pager_instance, 1, 6)
-	pager.debug_page(&page)
+	pager.iterate_pages_with_key(&pager_instance, 2, pager.find_row_by_id)
+	pager.iterate_pages(&pager_instance, pager.debug_page)
 }

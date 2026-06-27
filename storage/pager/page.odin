@@ -110,6 +110,29 @@ can_insert_row :: proc(page: ^Page, bytes_required: u32) -> bool {
 	return bytes_remaining >= bytes_required
 }
 
+find_row_by_id :: proc(page: ^Page, key: u32) -> bool {
+	slots_count := get_page_slots_count(page)
+	visited_slots_count := u32(0)
+	pos := u32(get_page_header_size(page))
+
+	for visited_slots_count in 0 ..< slots_count {
+		row_offset := codec.convert_buf_into_u32le(page.buffer, pos, get_page_slot_size(page) / 2)
+		pos += get_page_slot_size(page)
+		actual_id, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
+		if actual_id == key {
+			fmt.println("------------------------")
+			fmt.println("Found the row with key: ", key)
+			codec.read_row(page.buffer, &row_offset)
+			fmt.println("------------------------")
+			return true
+		}
+
+		row_offset += 4
+		str_len, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
+	}
+	return false
+}
+
 debug_page :: proc(page: ^Page) {
 	fmt.printfln("------Printing Page (%d)-----------", page.page_id)
 	slots_count := get_page_slots_count(page)

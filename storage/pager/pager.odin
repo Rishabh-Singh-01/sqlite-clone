@@ -21,7 +21,7 @@ reset_pager_buf :: proc(pager: ^Pager) {
 
 init :: proc(pager: ^Pager) {
 	pager.db_file = "db/test.bin"
-	pager.total_page_size = 8192
+	pager.total_page_size = 126
 	pager.page_header_size = 8
 	pager.pages_count = 0
 	pager.buffer = make([]u8, pager.total_page_size)
@@ -110,7 +110,8 @@ get_page_by_id :: proc(pager: ^Pager, id: u32) -> (page: Page, err: utils.Error)
 
 insert_row :: proc(pager: ^Pager, row: codec.User) -> Page {
 	row_size := u32(codec.get_serialized_size(row))
-	page := allocate_page(pager, row_size)
+	bytes_required := row_size + pager.page_header_size
+	page := allocate_page(pager, bytes_required)
 	row_offset := update_page_row(&page, row_size, row)
 	update_page_slot(&page, row_offset, row_size)
 	return page
@@ -126,29 +127,23 @@ flush_page :: proc(pager: ^Pager, page: ^Page) -> utils.Error {
 	return nil
 }
 
-find_row_by_id :: proc(pager: ^Pager, page_id: u32, id: u32) -> bool {
-	page, _ := get_page_by_id(pager, page_id)
-	slots_count := get_page_slots_count(&page)
-	visited_slots_count := u32(0)
-	pos := u32(pager.page_header_size)
-	for visited_slots_count < slots_count {
-		row_offset := codec.convert_buf_into_u32le(page.buffer, pos, get_page_slot_size(&page) / 2)
-		pos += get_page_slot_size(&page)
-		actual_id, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
-		if actual_id == id {
-			codec.read_row(page.buffer, &row_offset)
-			return true
-		}
-
-		row_offset += 4
-		str_len, _ := endian.get_u32(page.buffer[row_offset:row_offset + 4], .Little)
-		visited_slots_count += 1
-	}
-
-	return false
-}
-
 get_total_pages :: proc(pager: ^Pager) -> u32 {
 	file_size, _ := utils.get_file_size(pager.db_file)
 	return u32(file_size) / pager.total_page_size
+}
+
+iterate_pages :: proc(pager: ^Pager, op: proc(page: ^Page)) {
+	total_pages := get_total_pages(pager)
+	for page_id in 1 ..= total_pages {
+		cur_page, _ := get_page_by_id(pager, page_id)
+		op(&cur_page)
+	}
+}
+
+iterate_pages_with_key :: proc(pager: ^Pager, key: u32, op: proc(page: ^Page, key: u32) -> bool) {
+	total_pages := get_total_pages(pager)
+	for page_id in 1 ..= total_pages {
+		cur_page, _ := get_page_by_id(pager, page_id)
+		op(&cur_page, key)
+	}
 }
