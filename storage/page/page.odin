@@ -1,0 +1,58 @@
+package page
+
+import "./../../common/"
+import "./../codec/"
+
+Page_Type :: enum {
+	Slotted,
+	Btree_Internal_Node,
+	Btree_Leaf_Node,
+	Not_Supported,
+}
+
+Page_Metadata :: struct {
+	id: u32,
+}
+
+Page :: struct {
+	data:     []u8,
+	metadata: Page_Metadata,
+}
+
+init_page :: proc(id: u32, buf: []u8) -> Page {
+	page := Page{}
+	page.data = buf
+	page.metadata = Page_Metadata {
+		id = id,
+	}
+	return page
+}
+
+get_page_type_num :: proc(type: Page_Type) -> u32 {
+	switch type {
+	case Page_Type.Slotted:
+		return 0
+	case Page_Type.Btree_Internal_Node:
+		return 1
+	case Page_Type.Btree_Leaf_Node:
+		return 2
+	case Page_Type.Not_Supported:
+		return 99
+	case:
+		return 999
+	}
+}
+
+get_page_type :: proc(page: Page) -> Page_Type {
+	type_u32 := codec.convert_buf_into_u32le(page.data, 0, common.get_page_type_size())
+	switch type_u32 {
+	case 0:
+		return Page_Type.Slotted
+	case 1:
+		return Page_Type.Btree_Internal_Node
+	case 2:
+		return Page_Type.Btree_Leaf_Node
+	case:
+		return Page_Type.Not_Supported
+	}
+}

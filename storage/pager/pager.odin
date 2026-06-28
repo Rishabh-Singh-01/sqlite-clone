@@ -1,17 +1,13 @@
 package pager
 
 import "../../utils/"
-import "./../codec/"
-import "core:encoding/endian"
-import "core:fmt"
+import "./../../common/"
+import "./../page/"
 import "core:mem"
 
 Pager :: struct {
-	db_file:          string,
-	total_page_size:  u32,
-	page_header_size: u32,
-	pages_count:      u32,
-	buffer:           []u8,
+	db_file: string,
+	buffer:  []u8,
 }
 
 @(private)
@@ -19,131 +15,58 @@ reset_pager_buf :: proc(pager: ^Pager) {
 	mem.set(&pager.buffer[0], 0, size_of(pager.buffer))
 }
 
-init :: proc(pager: ^Pager) {
-	pager.db_file = "db/test.bin"
-	pager.total_page_size = 126
-	pager.page_header_size = 8
-	pager.pages_count = 0
-	pager.buffer = make([]u8, pager.total_page_size)
+init :: proc() -> Pager {
+	pager := Pager{}
+	pager.db_file = common.get_db_file()
+	pager.buffer = make([]u8, common.get_page_total_size())
+	return pager
 }
 
 destroy :: proc(pager: ^Pager) {
 	delete(pager.buffer)
 }
 
-@(private)
-get_new_page :: proc(pager: ^Pager) -> Page {
+get_new_page :: proc(pager: ^Pager) -> page.Page {
 	reset_pager_buf(pager)
-	pager.pages_count += 1
-	return init_page(
-		buf = pager.buffer,
-		id = pager.pages_count,
-		free_space_start = pager.page_header_size,
-		free_space_end = pager.total_page_size,
-		total_size = pager.total_page_size,
-	)
+	new_page_count := get_total_pages(pager^) + 1
+	return page.init_page(id = new_page_count, buf = pager.buffer)
 }
 
-@(private)
-get_last_page :: proc(pager: ^Pager) -> (page: Page, err: utils.Error) {
+get_last_page :: proc(pager: ^Pager) -> (p: page.Page, err: utils.Error) {
 	reset_pager_buf(pager)
-	page_offset := pager.pages_count >= 1 ? pager.pages_count - 1 : 0
+	page_count := get_total_pages(pager^)
+	page_offset := page_count >= 1 ? page_count - 1 : 0
 	bytes_read := utils.read_file_with_offset(
 		pager.db_file,
-		i64(page_offset * pager.total_page_size),
+		i64(page_offset * common.get_page_total_size()),
 		pager.buffer,
 	) or_return
-	free_space_start := codec.convert_buf_into_u32le(pager.buffer, 0, pager.page_header_size / 2)
-	free_space_end := codec.convert_buf_into_u32le(
-		pager.buffer,
-		pager.page_header_size / 2,
-		pager.page_header_size / 2,
-	)
-	return init_page(
-			buf = pager.buffer,
-			id = pager.pages_count,
-			free_space_start = free_space_start,
-			free_space_end = free_space_end,
-			total_size = pager.total_page_size,
-		),
-		nil
+	return page.init_page(id = page_count, buf = pager.buffer), nil
 }
 
-@(private)
-update_page_size :: proc(page: ^Page, size: u32) {
-	offset := u32(0)
-	codec.serialize_num(size, 0, page.buffer)
-}
-
-@(private)
-allocate_page :: proc(pager: ^Pager, bytes_required: u32) -> Page {
-	page, _ := get_last_page(pager)
-	if !can_insert_row(&page, bytes_required) {
-		page = get_new_page(pager)
-	}
-	return page
-}
-
-get_page_by_id :: proc(pager: ^Pager, id: u32) -> (page: Page, err: utils.Error) {
+get_page_by_id :: proc(pager: ^Pager, id: u32) -> (p: page.Page, err: utils.Error) {
 	reset_pager_buf(pager)
 	page_offset := id - 1 >= 1 ? id - 1 : 0
 	bytes_read := utils.read_file_with_offset(
 		pager.db_file,
-		i64(u32(page_offset) * pager.total_page_size),
+		i64(u32(page_offset) * common.get_page_total_size()),
 		pager.buffer,
 	) or_return
-	free_space_start := codec.convert_buf_into_u32le(pager.buffer, 0, pager.page_header_size / 2)
-	free_space_end := codec.convert_buf_into_u32le(
-		pager.buffer,
-		pager.page_header_size / 2,
-		pager.page_header_size / 2,
-	)
-	return init_page(
-			buf = pager.buffer,
-			id = u32(id),
-			free_space_start = free_space_start,
-			free_space_end = free_space_end,
-			total_size = pager.total_page_size,
-		),
-		nil
+	return page.init_page(id = id, buf = pager.buffer), nil
 }
 
-insert_row :: proc(pager: ^Pager, row: codec.User) -> Page {
-	row_size := u32(codec.get_serialized_size(row))
-	bytes_required := row_size + pager.page_header_size
-	page := allocate_page(pager, bytes_required)
-	row_offset := update_page_row(&page, row_size, row)
-	update_page_slot(&page, row_offset, row_size)
-	return page
-}
-
-flush_page :: proc(pager: ^Pager, page: ^Page) -> utils.Error {
-	page_offset := pager.pages_count >= 1 ? pager.pages_count - 1 : 0
+// TODO: do this
+flush_page :: proc(pager: ^Pager, p: page.Page) -> utils.Error {
+	page_offset := p.metadata.id - 1
 	utils.write_file_with_offset(
 		pager.db_file,
-		i64(page_offset * pager.total_page_size),
+		i64(page_offset * common.get_page_total_size()),
 		pager.buffer,
 	) or_return
 	return nil
 }
 
-get_total_pages :: proc(pager: ^Pager) -> u32 {
+get_total_pages :: proc(pager: Pager) -> u32 {
 	file_size, _ := utils.get_file_size(pager.db_file)
-	return u32(file_size) / pager.total_page_size
-}
-
-iterate_pages :: proc(pager: ^Pager, op: proc(page: ^Page)) {
-	total_pages := get_total_pages(pager)
-	for page_id in 1 ..= total_pages {
-		cur_page, _ := get_page_by_id(pager, page_id)
-		op(&cur_page)
-	}
-}
-
-iterate_pages_with_key :: proc(pager: ^Pager, key: u32, op: proc(page: ^Page, key: u32) -> bool) {
-	total_pages := get_total_pages(pager)
-	for page_id in 1 ..= total_pages {
-		cur_page, _ := get_page_by_id(pager, page_id)
-		op(&cur_page, key)
-	}
+	return u32(file_size) / common.get_page_total_size()
 }

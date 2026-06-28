@@ -1,0 +1,22 @@
+package common
+
+@(private)
+PAGE_TYPE_SIZE :: 2
+
+get_page_type_size :: proc() -> u32 {
+	return PAGE_TYPE_SIZE
+}
+
+@(private)
+PAGE_TOTAL_SIZE :: 64
+
+get_page_total_size :: proc() -> u32 {
+	return PAGE_TOTAL_SIZE
+}
+
+@(private)
+DB_FILE :: "db/test.bin"
+
+get_db_file :: proc() -> string {
+	return DB_FILE
+}

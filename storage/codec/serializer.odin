@@ -7,6 +7,10 @@ User :: struct {
 	name: string,
 }
 
+convert_u32le_into_buf :: proc(offset_start: u32, len: u32, val: u32, buf: []u8) {
+	endian.unchecked_put_u32le(buf[offset_start:offset_start + len], val)
+}
+
 get_serialized_size :: proc(val: User) -> int {
 	return 4 + 4 + len(val.name)
 }

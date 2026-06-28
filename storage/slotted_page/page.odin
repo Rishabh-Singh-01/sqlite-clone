@@ -1,0 +1,146 @@
+package slotted_page
+
+import "./../../common/"
+import "./../codec/"
+import "./../page/"
+import "core:encoding/endian"
+import "core:fmt"
+
+@(private)
+PAGE_SLOT_SIZE :: 8
+
+get_page_slot_size :: proc() -> u32 {
+	return PAGE_SLOT_SIZE
+}
+
+get_page_header_size :: proc() -> u32 {
+	return common.get_page_type_size() + get_page_slot_size()
+}
+
+@(private)
+Slotted_Page_Metadata :: struct {
+	id: u32,
+}
+
+Slotted_Page :: struct {
+	free_space_start: u32,
+	free_space_end:   u32,
+	data:             []u8,
+	metadata:         Slotted_Page_Metadata,
+}
+
+get_page_used_bytes :: proc(p: ^Slotted_Page) -> u32 {
+	return common.get_page_total_size() - (p.free_space_end - p.free_space_start)
+}
+
+@(private)
+get_page_remaining_bytes_page :: proc(p: page.Page) -> u32 {
+	slotted_page := init_slotted_page(p)
+	return slotted_page.free_space_end - slotted_page.free_space_start
+}
+
+@(private)
+get_page_remaining_bytes_slotted_page :: proc(p: Slotted_Page) -> u32 {
+	return p.free_space_end - p.free_space_start
+}
+
+get_page_remaining_bytes :: proc {
+	get_page_remaining_bytes_page,
+	get_page_remaining_bytes_slotted_page,
+}
+
+@(private)
+get_page_slots_count :: proc(p: Slotted_Page) -> u32 {
+	total_slots_size := p.free_space_start - get_page_header_size()
+	total_slots := total_slots_size / get_page_slot_size()
+	return total_slots
+}
+
+@(private)
+get_free_space_start :: proc(p: page.Page) -> u32 {
+	return codec.convert_buf_into_u32le(
+		p.data,
+		common.get_page_type_size(),
+		(get_page_slot_size() / 2),
+	)
+}
+
+@(private)
+get_free_space_end :: proc(p: page.Page) -> u32 {
+	return codec.convert_buf_into_u32le(
+		p.data,
+		common.get_page_type_size() + (get_page_slot_size() / 2),
+		(get_page_slot_size() / 2),
+	)
+}
+
+init_slotted_page :: proc(p: page.Page) -> Slotted_Page {
+	return Slotted_Page {
+		data = p.data,
+		free_space_start = get_free_space_start(p),
+		free_space_end = get_free_space_end(p),
+		metadata = Slotted_Page_Metadata{id = p.metadata.id},
+	}
+}
+
+update_page_row :: proc(p: ^Slotted_Page, row_size: u32, row: codec.User) -> u32 {
+	offset := p.free_space_end - row_size
+	codec.serialize(row, p.data, offset)
+	p.free_space_end -= row_size
+
+	codec.serialize_num(p.free_space_end, p.free_space_start, p.data)
+	p.free_space_start += u32(get_page_slot_size() / 2)
+	codec.serialize_num(row_size, p.free_space_start, p.data)
+	p.free_space_start += u32(get_page_slot_size() / 2)
+
+	codec.serialize_num(p.free_space_start, common.get_page_type_size(), p.data)
+	codec.serialize_num(
+		p.free_space_end,
+		common.get_page_type_size() + (get_page_slot_size() / 2),
+		p.data,
+	)
+
+	return p.free_space_end
+}
+
+find_row_by_id :: proc(p: Slotted_Page, key: u32) -> bool {
+	slots_count := get_page_slots_count(p)
+	visited_slots_count := u32(0)
+	pos := u32(get_page_header_size())
+
+	for visited_slots_count in 0 ..< slots_count {
+		row_offset := codec.convert_buf_into_u32le(p.data, pos, get_page_slot_size() / 2)
+		pos += get_page_slot_size()
+		actual_id, _ := endian.get_u32(p.data[row_offset:row_offset + 4], .Little)
+		if actual_id == key {
+			fmt.println("------------------------")
+			fmt.println("Found the row with key: ", key)
+			codec.read_row(p.data, &row_offset)
+			fmt.println("------------------------")
+			return true
+		}
+
+		row_offset += 4
+		str_len, _ := endian.get_u32(p.data[row_offset:row_offset + 4], .Little)
+	}
+	return false
+}
+
+debug_page :: proc(page: Slotted_Page) {
+	fmt.printfln("------Printing Page (%d)-----------", page.metadata.id)
+	slots_count := get_page_slots_count(page)
+	visited_slots_count := u32(0)
+	pos := u32(get_page_header_size())
+	for visited_slots_count in 0 ..< slots_count {
+		fmt.printfln(">>>>>> Slot %d <<<<<<", visited_slots_count + 1)
+		row_offset := codec.convert_buf_into_u32le(page.data, pos, get_page_slot_size() / 2)
+		pos += get_page_slot_size()
+		codec.read_row(page.data, &row_offset)
+	}
+	fmt.println("-----------------------------------")
+}
+
+can_insert_row :: proc(p: Slotted_Page, bytes_required: u32) -> bool {
+	bytes_remaining := get_page_remaining_bytes(p)
+	return bytes_remaining >= bytes_required
+}
