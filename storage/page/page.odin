@@ -2,6 +2,8 @@ package page
 
 import "./../../common/"
 import "./../codec/"
+import "core:encoding/endian"
+import "core:fmt"
 
 Page_Type :: enum {
 	Slotted,

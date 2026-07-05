@@ -1,7 +1,7 @@
 package common
 
 @(private)
-PAGE_TYPE_SIZE :: 2
+PAGE_TYPE_SIZE :: 4
 
 get_page_type_size :: proc() -> u32 {
 	return PAGE_TYPE_SIZE
