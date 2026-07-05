@@ -7,14 +7,21 @@ import "core:encoding/endian"
 import "core:fmt"
 
 @(private)
+PAGE_HEADER_FREE_PTR_SIZE :: 8
+
+@(private)
 PAGE_SLOT_SIZE :: 8
 
-get_page_slot_size :: proc() -> u32 {
+get_page_free_ptr_size :: proc() -> u32 {
+	return PAGE_HEADER_FREE_PTR_SIZE
+}
+
+get_slot_size :: proc() -> u32 {
 	return PAGE_SLOT_SIZE
 }
 
 get_page_header_size :: proc() -> u32 {
-	return common.get_page_type_size() + get_page_slot_size()
+	return common.get_page_type_size() + get_page_free_ptr_size()
 }
 
 @(private)
@@ -52,7 +59,7 @@ get_page_remaining_bytes :: proc {
 @(private)
 get_page_slots_count :: proc(p: Slotted_Page) -> u32 {
 	total_slots_size := p.free_space_start - get_page_header_size()
-	total_slots := total_slots_size / get_page_slot_size()
+	total_slots := total_slots_size / get_page_free_ptr_size()
 	return total_slots
 }
 
@@ -61,7 +68,7 @@ get_free_space_start :: proc(p: page.Page) -> u32 {
 	return codec.convert_buf_into_u32le(
 		p.data,
 		common.get_page_type_size(),
-		(get_page_slot_size() / 2),
+		(get_page_free_ptr_size() / 2),
 	)
 }
 
@@ -69,9 +76,32 @@ get_free_space_start :: proc(p: page.Page) -> u32 {
 get_free_space_end :: proc(p: page.Page) -> u32 {
 	return codec.convert_buf_into_u32le(
 		p.data,
-		common.get_page_type_size() + (get_page_slot_size() / 2),
-		(get_page_slot_size() / 2),
+		common.get_page_type_size() + (get_page_free_ptr_size() / 2),
+		(get_page_free_ptr_size() / 2),
 	)
+}
+
+prepare_slotted_page :: proc(p: page.Page) -> Slotted_Page {
+	type_num := page.get_page_type_num(page.Page_Type.Slotted)
+	codec.convert_u32le_into_buf(0, common.get_page_type_size(), type_num, p.data)
+	codec.convert_u32le_into_buf(
+		common.get_page_type_size(),
+		get_page_free_ptr_size() / 2,
+		get_page_header_size(),
+		p.data,
+	)
+	codec.convert_u32le_into_buf(
+		common.get_page_type_size() + (get_page_free_ptr_size() / 2),
+		get_page_free_ptr_size() / 2,
+		common.get_page_total_size(),
+		p.data,
+	)
+	return Slotted_Page {
+		data = p.data,
+		free_space_start = get_free_space_start(p),
+		free_space_end = get_free_space_end(p),
+		metadata = Slotted_Page_Metadata{id = p.metadata.id},
+	}
 }
 
 init_slotted_page :: proc(p: page.Page) -> Slotted_Page {
@@ -89,18 +119,24 @@ update_page_row :: proc(p: ^Slotted_Page, row_size: u32, row: codec.User) -> u32
 	p.free_space_end -= row_size
 
 	codec.serialize_num(p.free_space_end, p.free_space_start, p.data)
-	p.free_space_start += u32(get_page_slot_size() / 2)
+	p.free_space_start += u32(get_page_free_ptr_size() / 2)
 	codec.serialize_num(row_size, p.free_space_start, p.data)
-	p.free_space_start += u32(get_page_slot_size() / 2)
+	p.free_space_start += u32(get_page_free_ptr_size() / 2)
 
 	codec.serialize_num(p.free_space_start, common.get_page_type_size(), p.data)
 	codec.serialize_num(
 		p.free_space_end,
-		common.get_page_type_size() + (get_page_slot_size() / 2),
+		common.get_page_type_size() + (get_page_free_ptr_size() / 2),
 		p.data,
 	)
 
 	return p.free_space_end
+}
+
+find_row_by_slot_id :: proc(p: Slotted_Page, slot_id: u32) {
+	pos := get_page_header_size() + (slot_id * get_page_free_ptr_size())
+	row_offset := codec.convert_buf_into_u32le(p.data, pos, get_page_free_ptr_size() / 2)
+	codec.read_row(p.data, &row_offset)
 }
 
 find_row_by_id :: proc(p: Slotted_Page, key: u32) -> bool {
@@ -109,8 +145,8 @@ find_row_by_id :: proc(p: Slotted_Page, key: u32) -> bool {
 	pos := u32(get_page_header_size())
 
 	for visited_slots_count in 0 ..< slots_count {
-		row_offset := codec.convert_buf_into_u32le(p.data, pos, get_page_slot_size() / 2)
-		pos += get_page_slot_size()
+		row_offset := codec.convert_buf_into_u32le(p.data, pos, get_page_free_ptr_size() / 2)
+		pos += get_page_free_ptr_size()
 		actual_id, _ := endian.get_u32(p.data[row_offset:row_offset + 4], .Little)
 		if actual_id == key {
 			fmt.println("------------------------")
@@ -133,8 +169,8 @@ debug_page :: proc(page: Slotted_Page) {
 	pos := u32(get_page_header_size())
 	for visited_slots_count in 0 ..< slots_count {
 		fmt.printfln(">>>>>> Slot %d <<<<<<", visited_slots_count + 1)
-		row_offset := codec.convert_buf_into_u32le(page.data, pos, get_page_slot_size() / 2)
-		pos += get_page_slot_size()
+		row_offset := codec.convert_buf_into_u32le(page.data, pos, get_page_free_ptr_size() / 2)
+		pos += get_page_free_ptr_size()
 		codec.read_row(page.data, &row_offset)
 	}
 	fmt.println("-----------------------------------")

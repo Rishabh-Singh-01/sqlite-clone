@@ -43,8 +43,8 @@ get_page_type_num :: proc(type: Page_Type) -> u32 {
 	}
 }
 
-get_page_type :: proc(page: Page) -> Page_Type {
-	type_u32 := codec.convert_buf_into_u32le(page.data, 0, common.get_page_type_size())
+get_page_type :: proc(buf: []u8) -> Page_Type {
+	type_u32 := codec.convert_buf_into_u32le(buf, 0, common.get_page_type_size())
 	switch type_u32 {
 	case 0:
 		return Page_Type.Slotted
@@ -55,4 +55,9 @@ get_page_type :: proc(page: Page) -> Page_Type {
 	case:
 		return Page_Type.Not_Supported
 	}
+}
+
+mark_page_with_type :: proc(p: Page, type: Page_Type) {
+	type_num := get_page_type_num(type)
+	codec.convert_u32le_into_buf(0, common.get_page_type_size(), type_num, p.data)
 }
