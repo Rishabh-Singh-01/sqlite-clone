@@ -62,39 +62,34 @@ main :: proc() {
 		slotted_page.update_page_row(&cur_slotted_page, row_size, user)
 		pager.flush_page(&main_pager, cur_page)
 	}
-	//
+
 	total_pages := pager.get_total_pages(main_pager)
 	for page_id in 0 ..< total_pages {
 		cur_page, _ := pager.get_page_by_id(&main_pager, page_id)
 		cur_slotted_page := slotted_page.init_slotted_page(cur_page)
 		slotted_page.debug_page(cur_slotted_page)
 	}
-	//
+
+	bt := btree.init_btree(&main_pager)
+	for i in 0 ..< 100 {
+		btree.insert_into_btree(
+			&bt,
+			btree.Key_RID_Pair {
+				key = users[i].id,
+				rid = btree.RID{page_id = u32(i / 2), slot_num = u32(i % 2)},
+			},
+			&main_pager,
+		)
+	}
+
+	btree.traverse(&main_pager, &bt.root)
+	fmt.println(&main_pager.buffer_pool)
+	pager.destroy(&main_pager)
+
 	// total_pages = pager.get_total_pages(main_pager)
 	// for page_id in 0 ..< total_pages {
 	// 	cur_page, _ := pager.get_page_by_id(&main_pager, page_id)
 	// 	cur_slotted_page := slotted_page.init_slotted_page(cur_page)
 	// 	slotted_page.find_row_by_id(cur_slotted_page, 7)
 	// }
-
-
-	node := pager.get_new_page(&main_pager)
-	page.mark_page_with_type(node, page.Page_Type.Btree_Leaf_Node)
-	pager.flush_page(&main_pager, node)
-	bt := btree.init_btree(node)
-	for i in 0 ..< 9 {
-		btree.insert_rid_into_btree(
-			&bt,
-			nil,
-			&bt.root,
-			users[i].id,
-			btree.RID{page_id = u32(i / 2), slot_num = u32(i % 2)},
-			&main_pager,
-		)
-	}
-	btree.traverse(&main_pager, &bt.root)
-
-	fmt.println(&main_pager.buffer_pool)
-
-	pager.destroy(&main_pager)
 }
