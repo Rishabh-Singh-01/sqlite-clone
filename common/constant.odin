@@ -15,8 +15,10 @@ get_page_total_size :: proc() -> u32 {
 }
 
 @(private)
-DB_FILE :: "db/test.bin"
+DB_FILE :: "bin/test.bin"
 
 get_db_file :: proc() -> string {
 	return DB_FILE
 }
+
+DB_VERSION :: 0

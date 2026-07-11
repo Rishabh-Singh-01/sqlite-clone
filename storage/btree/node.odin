@@ -108,10 +108,10 @@ get_key_counts :: proc(p: page.Page) -> u32 {
 	)
 }
 
-prepare_internal_node :: proc(p: page.Page) -> Internal_Node {
+prepare_internal_node :: proc(p: ^page.Page) -> Internal_Node {
 	page.mark_page_with_type(p, page.Page_Type.Btree_Internal_Node)
 	node := Internal_Node{}
-	keys_count := get_key_counts(p)
+	keys_count := get_key_counts(p^)
 	node.buf = p.data
 	node.metadata = Internal_Node_Metadata {
 		id         = p.metadata.id,
@@ -263,6 +263,8 @@ get_by_key :: proc(pg: ^pager.Pager, p: ^page.Page, key: u32) -> common.RID {
 			{}
 		case page.Page_Type.Not_Supported:
 			{}
+		case page.Page_Type.DB_Header:
+			{}
 		}
 	}
 }
@@ -285,7 +287,7 @@ can_insert_into_internal_node :: proc(node: Internal_Node, bytes: u32) -> bool {
 
 init_btree :: proc(pg: ^pager.Pager) -> Btree {
 	node := pager.get_new_page(pg)
-	page.mark_page_with_type(node, page.Page_Type.Btree_Leaf_Node)
+	page.mark_page_with_type(&node, page.Page_Type.Btree_Leaf_Node)
 	pager.flush_page(pg, node)
 	p_type := page.get_page_type(node.data)
 	bt := Btree {
@@ -295,7 +297,7 @@ init_btree :: proc(pg: ^pager.Pager) -> Btree {
 	return bt
 }
 
-prepare_leaf_node :: proc(p: page.Page) -> Leaf_Node {
+prepare_leaf_node :: proc(p: ^page.Page) -> Leaf_Node {
 	page.mark_page_with_type(p, page.Page_Type.Btree_Leaf_Node)
 	node := Leaf_Node{}
 	node.buf = p.data
@@ -458,7 +460,7 @@ split_internal :: proc(
 
 	// Create a new page
 	new_page := pager.get_new_page(pg)
-	new_node := prepare_internal_node(new_page)
+	new_node := prepare_internal_node(&new_page)
 
 	// Erase the cur node (left node) and rewrite it
 	for &d in cur_node.buf[get_page_header_size():] {
@@ -592,7 +594,7 @@ split_leaf :: proc(
 
 	// create a new leaf node and copy the right side from key
 	new_leaf_page := pager.get_new_page(pg)
-	new_leaf_node := prepare_leaf_node(new_leaf_page)
+	new_leaf_node := prepare_leaf_node(&new_leaf_page)
 	key_to_insert := (leaf_node_keys_count + 1) - (mid_key_idx)
 	for i in 0 ..< key_to_insert {
 		codec.convert_u32le_into_buf(
@@ -745,7 +747,7 @@ propogate_split :: proc(bt: ^Btree, param: Split_Node_Result, pg: ^pager.Pager) 
 		if common.empty_stack(bt.stack) {
 			new_root_page := pager.get_new_page(pg)
 			bt.root = new_root_page
-			prepare_internal_node(new_root_page)
+			prepare_internal_node(&new_root_page)
 			insert_into_internal_and_flush(&new_root_page, split_result, pg)
 			return
 		}

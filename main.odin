@@ -1,14 +1,14 @@
 package main
 
+import "./db/table"
 import "core:encoding/json"
 import "core:os"
 import "storage/codec"
-import "table"
 
 main :: proc() {
 	users: []codec.User
 	user_json, _ := os.read_entire_file(
-		"resources/mock_user_table_random_1000.json",
+		"assets/mock_user_table_random_1000.json",
 		context.allocator,
 	)
 	_ = json.unmarshal(user_json, &users)

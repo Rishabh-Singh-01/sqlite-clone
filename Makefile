@@ -2,10 +2,11 @@ run: clean init
 	@odin run .
 
 init: 
-	@touch "db/test.bin"
+	@mkdir -p "bin"
+	@touch "bin/test.bin"
 
 clean: 
-	@rm -rf "db/test.bin"
+	@rm -rf "bin/test.bin"
 
 echo:
 	@xxd db/test.bin

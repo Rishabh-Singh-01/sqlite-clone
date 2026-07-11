@@ -2,13 +2,12 @@ package page
 
 import "./../../common/"
 import "./../codec/"
-import "core:encoding/endian"
-import "core:fmt"
 
 Page_Type :: enum {
 	Slotted,
 	Btree_Internal_Node,
 	Btree_Leaf_Node,
+	DB_Header,
 	Not_Supported,
 }
 
@@ -38,8 +37,10 @@ get_page_type_num :: proc(type: Page_Type) -> u32 {
 		return 1
 	case Page_Type.Btree_Leaf_Node:
 		return 2
-	case Page_Type.Not_Supported:
+	case Page_Type.DB_Header:
 		return 99
+	case Page_Type.Not_Supported:
+		return 999
 	case:
 		return 999
 	}
@@ -54,12 +55,14 @@ get_page_type :: proc(buf: []u8) -> Page_Type {
 		return Page_Type.Btree_Internal_Node
 	case 2:
 		return Page_Type.Btree_Leaf_Node
+	case 99:
+		return Page_Type.DB_Header
 	case:
 		return Page_Type.Not_Supported
 	}
 }
 
-mark_page_with_type :: proc(p: Page, type: Page_Type) {
+mark_page_with_type :: proc(p: ^Page, type: Page_Type) {
 	type_num := get_page_type_num(type)
 	codec.convert_u32le_into_buf(0, common.get_page_type_size(), type_num, p.data)
 }

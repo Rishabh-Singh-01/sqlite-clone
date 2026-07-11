@@ -1,12 +1,12 @@
 package table
 
-import "./../common/"
-import "./../storage/btree/"
-import "./../storage/codec"
-import "./../storage/heap/"
-import "./../storage/page"
-import "./../storage/pager"
-import "./../utils/"
+import "./../../common/"
+import "./../../storage/btree/"
+import "./../../storage/codec"
+import "./../../storage/heap/"
+import "./../../storage/page"
+import "./../../storage/pager"
+import "./../../utils/"
 
 Table :: struct {
 	pg: pager.Pager,
