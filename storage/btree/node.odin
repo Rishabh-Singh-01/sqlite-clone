@@ -8,7 +8,7 @@ import "./../pager/"
 
 // TODO: only for dev/debug purpose, will remove later'
 // used in traverse only, maybe make traverse func a callback acceptor
-import "./../slotted_page/"
+import "./../heap/"
 
 @(private)
 KEY_COUNT_SIZE :: 4
@@ -37,14 +37,9 @@ Internal_Node :: struct {
 	metadata: Internal_Node_Metadata,
 }
 
-RID :: struct {
-	page_id:  u32,
-	slot_num: u32,
-}
-
 Key_RID_Pair :: struct {
 	key: u32,
-	rid: RID,
+	rid: common.RID,
 }
 
 Leaf_Node_Metadata :: struct {
@@ -185,12 +180,12 @@ get_key_from_internal :: proc(node: Internal_Node, key_num: u32) -> u32 {
 }
 
 @(private)
-get_next_rid_from_leaf :: proc(node: Leaf_Node, key_num: u32) -> RID {
+get_next_rid_from_leaf :: proc(node: Leaf_Node, key_num: u32) -> common.RID {
 	offset :=
 		get_page_header_size() +
 		(key_num * (get_page_key_size() + get_page_rid_size())) +
 		get_page_key_size()
-	rid := RID{}
+	rid := common.RID{}
 	rid.page_id = codec.convert_buf_into_u32le(node.buf, offset, get_page_rid_size() / 2)
 	rid.slot_num = codec.convert_buf_into_u32le(
 		node.buf,
@@ -223,12 +218,54 @@ traverse :: proc(pg: ^pager.Pager, p: ^page.Page) {
 		for i in 0 ..< key_counts {
 			next_rid := get_next_rid_from_leaf(node, i)
 			next_page, _ := pager.get_page_by_id(pg, next_rid.page_id)
-			next_slotted_page := slotted_page.init_slotted_page(next_page)
-			slotted_page.find_row_by_slot_id(next_slotted_page, next_rid.slot_num)
+			next_slotted_page := heap.init_slotted_page(next_page)
+			heap.find_row_by_slot_id(next_slotted_page, next_rid.slot_num)
 		}
 	}
 }
 
+get_by_key :: proc(pg: ^pager.Pager, p: ^page.Page, key: u32) -> common.RID {
+	current := p
+
+	for {
+		node_type := page.get_page_type(current.data)
+
+		switch node_type {
+		case page.Page_Type.Btree_Internal_Node:
+			node := init_internal_node(current^)
+
+			// Find the child that may contain the key.
+			idx: u32 = 0
+			for idx < node.metadata.keys_count {
+				k := get_key_from_internal(node, idx)
+				if key < k {
+					break
+				}
+				idx += 1
+			}
+
+			next_node_id := get_page_id_from_internal(node, idx)
+			next_page, _ := pager.get_page_by_id(pg, next_node_id)
+			current = &next_page
+
+		case page.Page_Type.Btree_Leaf_Node:
+			node := init_leaf_node(current^)
+
+			for i in 0 ..< node.metadata.keys_count {
+				k := get_key_from_leaf_node_via_idx(node, i)
+				if k == key {
+					return get_next_rid_from_leaf(node, i)
+				}
+			}
+
+			return common.RID{}
+		case page.Page_Type.Slotted:
+			{}
+		case page.Page_Type.Not_Supported:
+			{}
+		}
+	}
+}
 can_insert_into_leaf_node :: proc(node: Leaf_Node, bytes: u32) -> bool {
 	bytes_occupied :=
 		get_page_header_size() +
@@ -280,7 +317,7 @@ init_leaf_node :: proc(p: page.Page) -> Leaf_Node {
 	return node
 }
 
-add_key_rid_to_leaf_node :: proc(node: ^Leaf_Node, key: u32, rid: RID) {
+add_key_rid_to_leaf_node :: proc(node: ^Leaf_Node, key: u32, rid: common.RID) {
 	total_keys := node.metadata.keys_count
 	insertion_offset :=
 		get_page_header_size() + (total_keys * (get_page_key_size() + get_page_rid_size()))
@@ -290,8 +327,7 @@ add_key_rid_to_leaf_node :: proc(node: ^Leaf_Node, key: u32, rid: RID) {
 		k := get_key_from_leaf_node_via_idx(node^, i)
 		if key < k {
 			insertion_offset =
-				get_page_header_size() +
-				(min(0, i - 1) * (get_page_key_size() + get_page_rid_size()))
+				get_page_header_size() + (u32(i) * (get_page_key_size() + get_page_rid_size()))
 			break
 		}
 	}
@@ -531,7 +567,7 @@ split_leaf :: proc(
 	}
 
 	// create a rid store
-	temp_rid_store: [dynamic]RID
+	temp_rid_store: [dynamic]common.RID
 	i = 0
 	is_extra_added = false
 	for i < leaf_node_keys_count {
@@ -551,7 +587,8 @@ split_leaf :: proc(
 
 	// find the mid key from key store
 	mid_key_idx := (leaf_node_keys_count + 1) / 2
-	mid_key := get_key_from_leaf_node_via_idx(cur_leaf_node, mid_key_idx)
+	mid_key := temp_key_store[mid_key_idx]
+	// mid_key := get_key_from_leaf_node_via_idx(cur_leaf_node, mid_key_idx)
 
 	// create a new leaf node and copy the right side from key
 	new_leaf_page := pager.get_new_page(pg)
@@ -632,8 +669,6 @@ split_leaf :: proc(
 	pager.flush_page(pg, cur_leaf_page)
 	pager.flush_page(pg, new_leaf_page)
 
-	// fmt.println("res", pg.buffer_pool)
-
 	delete(temp_key_store)
 	delete(temp_rid_store)
 
@@ -663,7 +698,7 @@ insert_into_internal_and_flush :: proc(p: ^page.Page, param: Split_Node_Result, 
 		if key < k {
 			insertion_offset =
 				get_page_header_size() +
-				(max(0, i - 1) * (get_page_key_size() + get_page_page_id_size())) +
+				(u32(i) * (get_page_key_size() + get_page_page_id_size())) +
 				get_page_page_id_size()
 			break
 		}

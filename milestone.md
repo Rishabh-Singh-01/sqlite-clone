@@ -68,3 +68,124 @@ Milestone completed when
 ✅ Tree remains balanced after every insertion.
 ✅ All modified pages are persisted correctly.
 ✅ Remember it was easier to work with iteration rather than recursion (though it is also doable in recursion but still, or maybe i am just dumb boi).
+
+---
+
+## Milestone — Heap Storage & Table Abstraction (OPEN)
+
+### Objective
+
+Integrate the pager, heap storage, and B+Tree into a cohesive storage engine behind a single `Table` abstraction.
+
+## Milestones
+
+### ✅ Heap Storage
+
+- Heap file abstraction managing a collection of slotted pages.
+- Automatic allocation of new heap pages when existing pages become full.
+- Multi-page row storage.
+- Record Identifier (RID) generation using `(Page ID, Slot Number)`.
+
+### ✅ Table Abstraction
+
+- Introduced a `Table` as the primary interface for data operations.
+- The application no longer interacts directly with:
+  - Pager
+  - Slotted Pages
+  - B+Tree
+
+- `Table` orchestrates all storage operations.
+
+### ✅ Insert Path
+
+A complete insert now performs:
+
+```text
+Serialize Row
+        │
+        ▼
+Heap Insert
+        │
+        ▼
+RID Generation
+        │
+        ▼
+Primary B+Tree Insert
+```
+
+ensuring that every inserted row is immediately indexed.
+
+### ✅ Primary-Key Lookup
+
+Primary-key lookups now execute through the storage engine:
+
+```text
+Primary Key
+      │
+      ▼
+B+Tree Search
+      │
+      ▼
+RID
+      │
+      ▼
+Heap Lookup
+      │
+      ▼
+Deserialize Row
+```
+
+No full table scan is required.
+
+### ✅ Sequential Scan
+
+Implemented sequential scans across the heap independent of the primary index.
+
+### ✅ Storage Separation
+
+Established clear responsibilities between components:
+
+| Component   | Responsibility                       |
+| ----------- | ------------------------------------ |
+| Table       | Coordinates storage operations       |
+| HeapFile    | Manages table data pages             |
+| SlottedPage | Manages records within a single page |
+| B+Tree      | Maintains primary-key index          |
+| Pager       | Reads/writes fixed-size pages        |
+| Page        | Raw fixed-size storage block         |
+
+### ✅ Integration Testing
+
+Verified end-to-end operation by:
+
+- Inserting 1000+ rows.
+- Automatic heap page allocation.
+- Automatic B+Tree growth and node splitting.
+- Sequential table scans.
+- Indexed lookups.
+- Traversing the complete primary index.
+- Testing with both sorted and randomly ordered inserts.
+
+### ✅ Storage Invariants
+
+Verified the following invariants hold after every insertion:
+
+- Every row exists exactly once in the heap.
+- Every primary key exists exactly once in the B+Tree.
+- Every B+Tree entry points to the correct RID.
+- Every RID resolves to the correct row.
+- Heap and index remain consistent.
+
+## Phase Completion Criteria
+
+This phase is considered complete when:
+
+- ✅ All row operations go through the `Table` abstraction.
+- ✅ Heap and index remain synchronized.
+- ✅ No application code directly manipulates pages or B+Tree nodes.
+- ✅ Storage automatically grows as more rows are inserted.
+- ✅ Indexed lookups return the correct rows.
+- ✅ Sequential scans return every stored row.
+- ✅ Component responsibilities are clearly separated.
+
+---

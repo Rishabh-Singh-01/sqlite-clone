@@ -34,11 +34,11 @@ get_new_page :: proc(pager: ^Pager) -> page.Page {
 	return p
 }
 
-get_last_page :: proc(pager: ^Pager) -> (p: page.Page, err: utils.Error) {
-	page_count := get_total_pages(pager^)
-	page_id := page_count - 1
-	return get_page_by_id(pager, page_id)
-}
+// get_last_page :: proc(pager: ^Pager) -> (p: page.Page, err: utils.Error) {
+// 	page_count := get_total_pages(pager^)
+// 	page_id := page_count - 1
+// 	return get_page_by_id(pager, page_id)
+// }
 
 get_page_by_id :: proc(pager: ^Pager, id: u32) -> (p: page.Page, err: utils.Error) {
 	pg, ok := pager.buffer_pool[id]

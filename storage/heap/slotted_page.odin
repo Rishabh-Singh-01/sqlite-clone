@@ -1,4 +1,4 @@
-package slotted_page
+package heap
 
 import "./../../common/"
 import "./../codec/"
@@ -114,6 +114,7 @@ init_slotted_page :: proc(p: page.Page) -> Slotted_Page {
 }
 
 update_page_row :: proc(p: ^Slotted_Page, row_size: u32, row: codec.User) -> u32 {
+	slot_num := get_page_slots_count(p^)
 	offset := p.free_space_end - row_size
 	codec.serialize(row, p.data, offset)
 	p.free_space_end -= row_size
@@ -130,7 +131,7 @@ update_page_row :: proc(p: ^Slotted_Page, row_size: u32, row: codec.User) -> u32
 		p.data,
 	)
 
-	return p.free_space_end
+	return slot_num
 }
 
 find_row_by_slot_id :: proc(p: Slotted_Page, slot_id: u32) {
