@@ -14,7 +14,3 @@ read_row :: proc(buf: []u8, offset: ^u32) {
 
 	fmt.printfln("Id: %d, Name: %s", id, str)
 }
-
-convert_buf_into_u32le :: proc(buf: []u8, offset_start: u32, len: u32) -> u32 {
-	return endian.unchecked_get_u32le(buf[offset_start:offset_start + len])
-}

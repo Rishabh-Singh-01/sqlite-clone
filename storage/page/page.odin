@@ -1,13 +1,14 @@
 package page
 
 import "./../../common/"
-import "./../codec/"
+import "./../../utils/"
 
 Page_Type :: enum {
 	Slotted,
 	Btree_Internal_Node,
 	Btree_Leaf_Node,
 	DB_Header,
+	Schema,
 	Not_Supported,
 }
 
@@ -37,6 +38,8 @@ get_page_type_num :: proc(type: Page_Type) -> u32 {
 		return 1
 	case Page_Type.Btree_Leaf_Node:
 		return 2
+	case Page_Type.Schema:
+		return 3
 	case Page_Type.DB_Header:
 		return 99
 	case Page_Type.Not_Supported:
@@ -47,7 +50,7 @@ get_page_type_num :: proc(type: Page_Type) -> u32 {
 }
 
 get_page_type :: proc(buf: []u8) -> Page_Type {
-	type_u32 := codec.convert_buf_into_u32le(buf, 0, common.get_page_type_size())
+	type_u32 := utils.convert_buf_into_u32le(buf, 0, common.get_page_type_size())
 	switch type_u32 {
 	case 0:
 		return Page_Type.Slotted
@@ -55,6 +58,8 @@ get_page_type :: proc(buf: []u8) -> Page_Type {
 		return Page_Type.Btree_Internal_Node
 	case 2:
 		return Page_Type.Btree_Leaf_Node
+	case 3:
+		return Page_Type.Schema
 	case 99:
 		return Page_Type.DB_Header
 	case:
@@ -64,5 +69,5 @@ get_page_type :: proc(buf: []u8) -> Page_Type {
 
 mark_page_with_type :: proc(p: ^Page, type: Page_Type) {
 	type_num := get_page_type_num(type)
-	codec.convert_u32le_into_buf(0, common.get_page_type_size(), type_num, p.data)
+	utils.convert_u32le_into_buf(0, common.get_page_type_size(), type_num, p.data)
 }

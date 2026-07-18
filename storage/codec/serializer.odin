@@ -1,5 +1,6 @@
 package codec
 
+import "../../db/schema/"
 import "core:encoding/endian"
 
 User :: struct {
@@ -23,10 +24,28 @@ serialize :: proc(val: User, buf: []u8, offset: u32) {
 	off += u32(len(val.name))
 }
 
-convert_u32le_into_buf :: proc(offset_start: u32, len: u32, val: u32, buf: []u8) {
-	endian.unchecked_put_u32le(buf[offset_start:offset_start + len], val)
-}
-
 serialize_num :: proc(num: u32, offset: u32, buf: []u8) {
 	endian.unchecked_put_u32le(buf[offset:offset + 4], num)
+}
+
+get_serialize_row_len :: proc(sc: schema.Schema) -> u32 {
+	len := u32(0)
+	for col in sc.columns {
+		len += schema.SCHEMA_COL_TYPE_LEN_SIZE
+		len += schema.SCHEMA_COL_NAME_LEN_SIZE
+		len += col.name_len
+	}
+	return len
+}
+
+serialize_row :: proc(sc: schema.Schema, buf: []u8, offset: u32) {
+	off := offset
+	for col in sc.columns {
+		endian.unchecked_put_u32le(buf[off:], schema.get_schema_column_type_num(col.type))
+		off += schema.SCHEMA_COL_TYPE_LEN_SIZE
+		endian.unchecked_put_u32le(buf[off:], col.name_len)
+		off += schema.SCHEMA_COL_NAME_LEN_SIZE
+		copy(buf[off:], col.name[:])
+		off += col.name_len
+	}
 }

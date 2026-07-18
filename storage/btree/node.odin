@@ -101,7 +101,7 @@ get_leaf_node_rid_size :: proc() -> u32 {
 
 @(private)
 get_key_counts :: proc(p: page.Page) -> u32 {
-	return codec.convert_buf_into_u32le(
+	return utils.convert_buf_into_u32le(
 		p.data,
 		common.get_page_type_size(),
 		get_page_key_count_size(),
@@ -170,13 +170,13 @@ get_page_remaining_bytes :: proc {
 @(private)
 get_page_id_from_internal :: proc(node: Internal_Node, key_num: u32) -> u32 {
 	offset := get_page_header_size() + (key_num * get_key_page_id_size())
-	return codec.convert_buf_into_u32le(node.buf, offset, get_key_page_id_size())
+	return utils.convert_buf_into_u32le(node.buf, offset, get_key_page_id_size())
 }
 
 @(private)
 get_key_from_internal :: proc(node: Internal_Node, key_num: u32) -> u32 {
 	offset := get_page_header_size() + (key_num * get_key_page_id_size()) + get_page_page_id_size()
-	return codec.convert_buf_into_u32le(node.buf, offset, get_page_key_size())
+	return utils.convert_buf_into_u32le(node.buf, offset, get_page_key_size())
 }
 
 @(private)
@@ -186,8 +186,8 @@ get_next_rid_from_leaf :: proc(node: Leaf_Node, key_num: u32) -> common.RID {
 		(key_num * (get_page_key_size() + get_page_rid_size())) +
 		get_page_key_size()
 	rid := common.RID{}
-	rid.page_id = codec.convert_buf_into_u32le(node.buf, offset, get_page_rid_size() / 2)
-	rid.slot_num = codec.convert_buf_into_u32le(
+	rid.page_id = utils.convert_buf_into_u32le(node.buf, offset, get_page_rid_size() / 2)
+	rid.slot_num = utils.convert_buf_into_u32le(
 		node.buf,
 		offset + get_page_rid_size() / 2,
 		get_page_rid_size() / 2,
@@ -260,6 +260,8 @@ get_by_key :: proc(pg: ^pager.Pager, p: ^page.Page, key: u32) -> common.RID {
 
 			return common.RID{}
 		case page.Page_Type.Slotted:
+			{}
+		case page.Page_Type.Schema:
 			{}
 		case page.Page_Type.Not_Supported:
 			{}
@@ -347,15 +349,15 @@ add_key_rid_to_leaf_node :: proc(node: ^Leaf_Node, key: u32, rid: common.RID) {
 
 	// inserting in the right place
 	offset := insertion_offset
-	codec.convert_u32le_into_buf(offset, get_page_key_size(), key, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_key_size(), key, node.buf)
 	offset += get_page_key_size()
-	codec.convert_u32le_into_buf(offset, get_page_rid_size() / 2, rid.page_id, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_rid_size() / 2, rid.page_id, node.buf)
 	offset += get_page_rid_size() / 2
-	codec.convert_u32le_into_buf(offset, get_page_rid_size() / 2, rid.slot_num, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_rid_size() / 2, rid.slot_num, node.buf)
 
 	// updating the key count
 	node.metadata.keys_count += 1
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		node.metadata.keys_count,
@@ -366,7 +368,7 @@ add_key_rid_to_leaf_node :: proc(node: ^Leaf_Node, key: u32, rid: common.RID) {
 @(private)
 get_key_from_leaf_node_via_idx :: proc(n: Leaf_Node, idx: u32) -> u32 {
 	offset := get_page_header_size() + (idx * (get_page_key_size() + get_page_rid_size()))
-	return codec.convert_buf_into_u32le(n.buf, offset, get_page_key_size())
+	return utils.convert_buf_into_u32le(n.buf, offset, get_page_key_size())
 }
 
 descend_tree_till_leaf :: proc(bt: ^Btree, key: u32, pg: ^pager.Pager) -> page.Page {
@@ -468,7 +470,7 @@ split_internal :: proc(
 	}
 	left_node_keys_count := promote_key_idx
 	for i in 0 ..< left_node_keys_count {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (i * get_key_page_id_size()) + get_page_page_id_size(),
 			get_page_key_size(),
 			temp_key_store[i],
@@ -476,7 +478,7 @@ split_internal :: proc(
 		)
 	}
 	for i in 0 ..= left_node_keys_count {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (i * get_key_page_id_size()),
 			get_page_page_id_size(),
 			temp_page_id_store[i],
@@ -484,7 +486,7 @@ split_internal :: proc(
 		)
 	}
 	cur_node.metadata.keys_count = left_node_keys_count
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		cur_node.metadata.keys_count,
@@ -495,7 +497,7 @@ split_internal :: proc(
 	total_key_store_len := u32(len(temp_key_store))
 	temp := u32(0)
 	for i in promote_key_idx + 1 ..< total_key_store_len {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (temp * get_key_page_id_size()) + get_page_page_id_size(),
 			get_page_key_size(),
 			temp_key_store[i],
@@ -505,7 +507,7 @@ split_internal :: proc(
 	}
 	temp = 0
 	for i in promote_key_idx + 1 ..= total_key_store_len {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (temp * get_key_page_id_size()),
 			get_page_page_id_size(),
 			temp_page_id_store[i],
@@ -514,7 +516,7 @@ split_internal :: proc(
 		temp += 1
 	}
 	new_node.metadata.keys_count = total_key_store_len - promote_key_idx - 1
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		new_node.metadata.keys_count,
@@ -597,13 +599,13 @@ split_leaf :: proc(
 	new_leaf_node := prepare_leaf_node(&new_leaf_page)
 	key_to_insert := (leaf_node_keys_count + 1) - (mid_key_idx)
 	for i in 0 ..< key_to_insert {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (i * (get_page_key_size() + get_page_rid_size())),
 			get_page_key_count_size(),
 			temp_key_store[mid_key_idx + i],
 			new_leaf_node.buf,
 		)
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() +
 			(i * (get_page_key_size() + get_page_rid_size())) +
 			get_page_key_size(),
@@ -611,7 +613,7 @@ split_leaf :: proc(
 			temp_rid_store[mid_key_idx + i].page_id,
 			new_leaf_node.buf,
 		)
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() +
 			(i * (get_page_key_size() + get_page_rid_size())) +
 			get_page_key_size() +
@@ -622,7 +624,7 @@ split_leaf :: proc(
 		)
 	}
 	new_leaf_node.metadata.keys_count = key_to_insert
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		new_leaf_node.metadata.keys_count,
@@ -635,13 +637,13 @@ split_leaf :: proc(
 	}
 	key_to_insert = (mid_key_idx)
 	for i in 0 ..< key_to_insert {
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() + (i * (get_page_key_size() + get_page_rid_size())),
 			get_page_key_count_size(),
 			temp_key_store[i],
 			cur_leaf_node.buf,
 		)
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() +
 			(i * (get_page_key_size() + get_page_rid_size())) +
 			get_page_key_size(),
@@ -649,7 +651,7 @@ split_leaf :: proc(
 			temp_rid_store[i].page_id,
 			cur_leaf_node.buf,
 		)
-		codec.convert_u32le_into_buf(
+		utils.convert_u32le_into_buf(
 			get_page_header_size() +
 			(i * (get_page_key_size() + get_page_rid_size())) +
 			get_page_key_size() +
@@ -660,7 +662,7 @@ split_leaf :: proc(
 		)
 	}
 	cur_leaf_node.metadata.keys_count = key_to_insert
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		cur_leaf_node.metadata.keys_count,
@@ -722,15 +724,15 @@ insert_into_internal_and_flush :: proc(p: ^page.Page, param: Split_Node_Result, 
 
 	// inserting in the right place
 	offset := insertion_offset - get_page_page_id_size()
-	codec.convert_u32le_into_buf(offset, get_page_page_id_size(), prev_page_id, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_page_id_size(), prev_page_id, node.buf)
 	offset = insertion_offset
-	codec.convert_u32le_into_buf(offset, get_page_key_size(), key, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_key_size(), key, node.buf)
 	offset += get_page_key_size()
-	codec.convert_u32le_into_buf(offset, get_page_page_id_size(), next_page_id, node.buf)
+	utils.convert_u32le_into_buf(offset, get_page_page_id_size(), next_page_id, node.buf)
 
 	// updating the key count
 	node.metadata.keys_count += 1
-	codec.convert_u32le_into_buf(
+	utils.convert_u32le_into_buf(
 		common.get_page_type_size(),
 		get_page_key_count_size(),
 		node.metadata.keys_count,
