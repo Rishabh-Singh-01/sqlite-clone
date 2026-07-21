@@ -10,23 +10,24 @@ import "storage/codec"
 
 main :: proc() {
 	db := engine.init_database()
+	engine.bootstrap(&db)
 	engine.create_table(&db, "user")
-	engine.open_table(&db, "user")
+	tb := engine.open_table(&db, "user")
+	// fmt.println(db.pg.buffer_pool)
+	// engine.debug_pages(&db)
+	fmt.println(db.hm.slotted_pages_id[:])
 	// fmt.println(db.pg)
-	// users: []codec.User
-	// user_json, _ := os.read_entire_file(
-	// 	"assets/mock_user_table_random_1000.json",
-	// 	context.allocator,
-	// )
-	// _ = json.unmarshal(user_json, &users)
-	//
+	users: []codec.User
+	user_json, _ := os.read_entire_file("assets/mock_user_table_3.json", context.allocator)
+	_ = json.unmarshal(user_json, &users)
+
 	// user_table := table.init()
-	// for user in users {
-	// 	table.insert_row(&user_table, user)
-	// }
-	// // table.scan(&user_table)
-	// // table.traverse_index(&user_table)
-	// table.get_by_index(&user_table, 698)
-	//
+	for user in users {
+		engine.insert_row_generic(&db, &tb, user)
+	}
+	// table.scan(&user_table)
+	// table.traverse_index(&user_table)
+	// engine.get_by_index(&db, &tb, 698)
+
 	// table.destroy(&user_table)
 }

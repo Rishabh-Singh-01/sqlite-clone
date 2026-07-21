@@ -12,5 +12,5 @@ read_row :: proc(buf: []u8, offset: ^u32) {
 	str := string(buf[offset^:offset^ + str_len])
 	offset^ += str_len
 
-	fmt.printfln("Id: %d, Name: %s", id, str)
+	fmt.printfln("Slot => Id: %d, Name: %s", id, str)
 }

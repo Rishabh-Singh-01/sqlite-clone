@@ -147,3 +147,13 @@ get_db_header :: proc(pg: ^pager.Pager) -> DB_Header {
 		catalog_index_root = extract_catalog_index_root(db_header_page),
 	}
 }
+
+debug_db_header_page :: proc(p: page.Page) {
+	db_version := extract_db_version(p)
+	catalog_heap_root := extract_catalog_heap_root(p)
+	catalog_index_root := extract_catalog_index_root(p)
+	fmt.printfln("======= DB Header Page (Id: %d) =======", p.metadata.id)
+	fmt.printfln("DB Version : %d", db_version)
+	fmt.printfln("Catalog Heap Root : %d", catalog_heap_root)
+	fmt.printfln("Catalog Index Root : %d", catalog_index_root)
+}

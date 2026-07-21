@@ -7,11 +7,56 @@ import "./../../storage/heap/"
 import "./../../storage/page"
 import "./../../storage/pager"
 import "./../../utils/"
+import "./../schema/"
+import "core:fmt"
+import "core:strings"
 
 Table :: struct {
 	pg: pager.Pager,
 	hm: heap.HeapManager,
 	bt: btree.Btree,
+}
+
+@(private)
+_TABLE_TABLE_ID_SIZE :: 4
+
+@(private)
+_TABLE_TABLE_NAME_LEN_SIZE :: 4
+
+@(private)
+_TABLE_HEAP_ROOT_SIZE :: 4
+
+@(private)
+_TABLE_INDEX_ROOT_SIZE :: 4
+
+@(private)
+_TABLE_SCHEMA_ROOT_SIZE :: 4
+
+Table_Generic :: struct {
+	id:         u32,
+	name:       string,
+	heap_root:  u32,
+	index_root: u32,
+	sc:         schema.Schema,
+	bt:         btree.Btree,
+}
+
+init_table :: proc(
+	pg: ^pager.Pager,
+	id: u32,
+	name: string,
+	val_heap_root: u32,
+	schema: schema.Schema,
+) -> Table_Generic {
+	bt := btree.init_btree(pg)
+	return Table_Generic {
+		id = id,
+		name = name,
+		heap_root = val_heap_root,
+		index_root = bt.root.metadata.id,
+		sc = schema,
+		bt = bt,
+	}
 }
 
 init :: proc() -> Table {
@@ -21,9 +66,42 @@ init :: proc() -> Table {
 	return {pg = pg, hm = hm, bt = bt}
 }
 
+
+extract_table_from_buf :: proc(buf: []u8) -> Table_Generic {
+	tb := Table_Generic{}
+	offset := u32(0)
+	tb.id = utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_ID_SIZE)
+	offset += _TABLE_TABLE_ID_SIZE
+	tb_name_len := utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
+	offset += _TABLE_TABLE_NAME_LEN_SIZE
+	fmt.println("fsffasfds")
+	fmt.println(buf[offset:offset + tb_name_len])
+	tb.name = strings.clone(string(buf[offset:offset + tb_name_len]))
+	offset += tb_name_len
+	tb.heap_root = utils.convert_buf_into_u32le(buf, offset, _TABLE_HEAP_ROOT_SIZE)
+	offset += _TABLE_HEAP_ROOT_SIZE
+	tb.index_root = utils.convert_buf_into_u32le(buf, offset, _TABLE_INDEX_ROOT_SIZE)
+	offset += _TABLE_INDEX_ROOT_SIZE
+	sc_page_id := utils.convert_buf_into_u32le(buf, offset, _TABLE_SCHEMA_ROOT_SIZE)
+	offset += _TABLE_SCHEMA_ROOT_SIZE
+	return tb
+}
+
+extract_schema_page_id_from_buf :: proc(buf: []u8) -> u32 {
+	tb := Table_Generic{}
+	offset := u32(0)
+	offset += _TABLE_TABLE_ID_SIZE
+	tb_name_len := utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
+	offset += _TABLE_TABLE_NAME_LEN_SIZE
+	offset += tb_name_len
+	offset += _TABLE_HEAP_ROOT_SIZE
+	offset += _TABLE_INDEX_ROOT_SIZE
+	return utils.convert_buf_into_u32le(buf, offset, _TABLE_SCHEMA_ROOT_SIZE)
+}
+
 insert_row :: proc(t: ^Table, user: codec.User) {
 	rid := heap.insert(&t.hm, &t.pg, user)
-	btree.insert_into_btree(&t.bt, btree.Key_RID_Pair{key = user.id, rid = rid}, &t.pg)
+	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &t.pg)
 }
 
 scan :: proc(t: ^Table) {

@@ -1,6 +1,7 @@
 package schema
 
 // ----- SCHEMA METHODS  ----- //
+SCHEMA_COL_COUNT_LEN_SIZE :: 4
 
 SCHEMA_COL_TYPE_LEN_SIZE :: 4
 
@@ -30,5 +31,16 @@ get_schema_column_type_num :: proc(type: Schema_Column_Type) -> u32 {
 		return 1
 	case:
 		return 999
+	}
+}
+
+get_schema_column_type_from_num :: proc(type: u32) -> Schema_Column_Type {
+	switch type {
+	case 0:
+		return Schema_Column_Type.Int
+	case 1:
+		return Schema_Column_Type.Text
+	case:
+		panic("Should have valid column type")
 	}
 }

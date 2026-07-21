@@ -40,6 +40,8 @@ get_serialize_row_len :: proc(sc: schema.Schema) -> u32 {
 
 serialize_row :: proc(sc: schema.Schema, buf: []u8, offset: u32) {
 	off := offset
+	endian.unchecked_put_u32le(buf[off:], sc.column_counts)
+	off += schema.SCHEMA_COL_COUNT_LEN_SIZE
 	for col in sc.columns {
 		endian.unchecked_put_u32le(buf[off:], schema.get_schema_column_type_num(col.type))
 		off += schema.SCHEMA_COL_TYPE_LEN_SIZE

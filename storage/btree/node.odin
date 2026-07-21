@@ -5,6 +5,7 @@ import "./../../utils/"
 import "./../codec/"
 import "./../page/"
 import "./../pager/"
+import "core:fmt"
 
 // TODO: only for dev/debug purpose, will remove later'
 // used in traverse only, maybe make traverse func a callback acceptor
@@ -35,11 +36,6 @@ Internal_Node_Metadata :: struct {
 Internal_Node :: struct {
 	buf:      []u8,
 	metadata: Internal_Node_Metadata,
-}
-
-Key_RID_Pair :: struct {
-	key: u32,
-	rid: common.RID,
 }
 
 Leaf_Node_Metadata :: struct {
@@ -224,6 +220,43 @@ traverse :: proc(pg: ^pager.Pager, p: ^page.Page) {
 	}
 }
 
+debug_page :: proc(p: ^page.Page) {
+	node_type := page.get_page_type(p.data)
+	if (!(node_type == page.Page_Type.Btree_Internal_Node ||
+			   node_type == page.Page_Type.Btree_Leaf_Node)) {
+		panic("Debugging for invalid btree node")
+	}
+
+	if (node_type == page.Page_Type.Btree_Internal_Node) {
+		fmt.printfln("======= Btree Internal Page (Id: %d) =======", p.metadata.id)
+		node := init_internal_node(p^)
+		key_counts := node.metadata.keys_count
+		for i in 0 ..< key_counts {
+			next_node_id := get_page_id_from_internal(node, i)
+			key := get_key_from_internal(node, i)
+			fmt.printfln("Node Id: %d, Key: %d", next_node_id, key)
+		}
+		next_node_id := get_page_id_from_internal(node, key_counts)
+		fmt.printfln("Node Id: %d", next_node_id)
+	}
+
+	if (node_type == page.Page_Type.Btree_Leaf_Node) {
+		fmt.printfln("======= Btree Leaf Page (Id: %d) =======", p.metadata.id)
+		node := init_leaf_node(p^)
+		key_counts := node.metadata.keys_count
+		for i in 0 ..< key_counts {
+			next_rid := get_next_rid_from_leaf(node, i)
+			key := get_key_from_leaf_node_via_idx(node, i)
+			fmt.printfln(
+				"Node Id: %d & Slot Num: %d, Key: %d",
+				next_rid.page_id,
+				next_rid.slot_num,
+				key,
+			)
+		}
+	}
+}
+
 get_by_key :: proc(pg: ^pager.Pager, p: ^page.Page, key: u32) -> common.RID {
 	current := p
 
@@ -298,6 +331,16 @@ init_btree :: proc(pg: ^pager.Pager) -> Btree {
 	common.push_stack(&bt.stack, node)
 	return bt
 }
+
+get_btree :: proc(pg: ^pager.Pager, p_id: u32) -> Btree {
+	node, _ := pager.get_page_by_id(pg, p_id)
+	bt := Btree {
+		root = node,
+	}
+	common.push_stack(&bt.stack, node)
+	return bt
+}
+
 
 prepare_leaf_node :: proc(p: ^page.Page) -> Leaf_Node {
 	page.mark_page_with_type(p, page.Page_Type.Btree_Leaf_Node)
@@ -403,7 +446,11 @@ descend_tree_till_leaf :: proc(bt: ^Btree, key: u32, pg: ^pager.Pager) -> page.P
 	panic("Descend Tree Failed. Final page should never be this")
 }
 
-insert_into_leaf_and_flush :: proc(p: ^page.Page, pair: Key_RID_Pair, pg: ^pager.Pager) -> bool {
+insert_into_leaf_and_flush :: proc(
+	p: ^page.Page,
+	pair: common.Key_RID_Pair,
+	pg: ^pager.Pager,
+) -> bool {
 	cur_leaf_page := page.init_page(p.metadata.id, p.data)
 	cur_leaf_node := init_leaf_node(cur_leaf_page)
 	bytes_to_insert := get_leaf_node_key_size() + get_leaf_node_rid_size()
@@ -539,7 +586,7 @@ split_internal :: proc(
 
 split_leaf :: proc(
 	cur_page: page.Page,
-	pair: Key_RID_Pair,
+	pair: common.Key_RID_Pair,
 	pg: ^pager.Pager,
 ) -> Split_Node_Result {
 	cur_leaf_page := page.init_page(cur_page.metadata.id, cur_page.data)
@@ -767,15 +814,21 @@ propogate_split :: proc(bt: ^Btree, param: Split_Node_Result, pg: ^pager.Pager) 
 	}
 }
 
-insert_into_btree :: proc(bt: ^Btree, pair: Key_RID_Pair, pg: ^pager.Pager) {
+insert_into_btree :: proc(bt: ^Btree, pair: common.Key_RID_Pair, pg: ^pager.Pager) {
 	common.clear_stack(&bt.stack)
 
+	fmt.println(1.1)
+	fmt.println(bt.root.metadata.id)
 	leaf_page := descend_tree_till_leaf(bt, pair.key, pg)
+	fmt.println(1.2)
 	insertion_completed := insert_into_leaf_and_flush(&leaf_page, pair, pg)
+	fmt.println(1.3)
 	if insertion_completed {
 		return
 	}
 
+	fmt.println(1.4)
 	result := split_leaf(leaf_page, pair, pg)
+	fmt.println(1.5)
 	propogate_split(bt, result, pg)
 }

@@ -4,6 +4,7 @@ import "./../../common/"
 import "./../../utils/"
 import "./../codec/"
 import "./../page/"
+import "./../pager/"
 import "core:encoding/endian"
 import "core:fmt"
 
@@ -185,7 +186,28 @@ find_row_by_id :: proc(p: Slotted_Page, key: u32) -> bool {
 	return false
 }
 
-debug_page :: proc(page: Slotted_Page) {
+debug_page :: proc {
+	debug_page_via_page,
+	debug_page_via_slotted_page,
+}
+
+@(private)
+debug_page_via_page :: proc(p: page.Page) {
+	page := init_slotted_page(p)
+	fmt.printfln("======= Slotted Page (Id: %d) =======", p.metadata.id)
+	slots_count := get_page_slots_count(page)
+	fmt.printfln("Total Slots: %d", slots_count)
+	visited_slots_count := u32(0)
+	pos := u32(get_page_header_size())
+	for visited_slots_count in 0 ..< slots_count {
+		row_offset := utils.convert_buf_into_u32le(page.data, pos, get_page_free_ptr_size() / 2)
+		pos += get_page_free_ptr_size()
+		codec.read_row(page.data, &row_offset)
+	}
+}
+
+@(private)
+debug_page_via_slotted_page :: proc(page: Slotted_Page) {
 	fmt.printfln("------Printing Page (%d)-----------", page.metadata.id)
 	slots_count := get_page_slots_count(page)
 	visited_slots_count := u32(0)
@@ -202,4 +224,20 @@ debug_page :: proc(page: Slotted_Page) {
 can_insert_row :: proc(p: Slotted_Page, bytes_required: u32) -> bool {
 	bytes_remaining := get_page_remaining_bytes(p)
 	return bytes_remaining >= bytes_required
+}
+
+get_kv_from_rid :: proc(pg: ^pager.Pager, rid: common.RID) -> common.KV_Pair {
+	cur_page, _ := pager.get_page_by_id(pg, rid.page_id)
+	sp := init_slotted_page(cur_page)
+	slot_id := rid.slot_num
+	pos := get_page_header_size() + (slot_id * get_page_free_ptr_size())
+	row_offset := utils.convert_buf_into_u32le(sp.data, pos, get_page_free_ptr_size() / 2)
+
+	id, _ := endian.get_u32(sp.data[row_offset:row_offset + 4], .Little)
+	row_offset += 4
+	str_len, _ := endian.get_u32(sp.data[row_offset:row_offset + 4], .Little)
+	row_offset += 4
+	str := string(sp.data[row_offset:row_offset + str_len])
+
+	return common.KV_Pair{key = id, value = str}
 }

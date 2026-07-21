@@ -1,8 +1,10 @@
 package catalog
 
+import "./../../common/"
 import "./../../storage/heap/"
 import "./../../storage/pager/"
 import "./../../utils/"
+import "core:fmt"
 
 @(private)
 _CATALOG_ROW_TABLE_ID_SIZE :: 4
@@ -58,17 +60,37 @@ Catalog :: struct {
 	hm: ^heap.HeapManager,
 }
 
+Catalog_Table :: struct {}
+
 // ----- MAIN METHODS  ----- //
 
 init_catalog :: proc(pg: ^pager.Pager, hm: ^heap.HeapManager) -> Catalog {
 	return Catalog{pg = pg, hm = hm}
 }
 
-get_catalog_row_len :: proc(cr: Catalog_Row) -> u32 {
+get_catalog_row_len :: proc {
+	get_catalog_row_len_via_cr,
+	get_catalog_row_len_from_name_len,
+}
+
+@(private)
+get_catalog_row_len_via_cr :: proc(cr: Catalog_Row) -> u32 {
 	return(
 		_CATALOG_ROW_TABLE_ID_SIZE +
 		_CATALOG_ROW_TABLE_NAME_LEN_SIZE +
 		cr.table_name_len +
+		_CATALOG_ROW_HEAP_ROOT_SIZE +
+		_CATALOG_ROW_INDEX_ROOT_SIZE +
+		_CATALOG_ROW_SCHEMA_ROOT_SIZE \
+	)
+}
+
+@(private)
+get_catalog_row_len_from_name_len :: proc(name_len: u32) -> u32 {
+	return(
+		_CATALOG_ROW_TABLE_ID_SIZE +
+		_CATALOG_ROW_TABLE_NAME_LEN_SIZE +
+		name_len +
 		_CATALOG_ROW_HEAP_ROOT_SIZE +
 		_CATALOG_ROW_INDEX_ROOT_SIZE +
 		_CATALOG_ROW_SCHEMA_ROOT_SIZE \
@@ -89,4 +111,21 @@ write_catalog_row_to_buf :: proc(cr: Catalog_Row, buf: []u8) {
 	offset += _CATALOG_ROW_INDEX_ROOT_SIZE
 	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_SCHEMA_ROOT_SIZE, cr.schema_page, buf)
 	offset += _CATALOG_ROW_SCHEMA_ROOT_SIZE
+}
+
+read_catalog_row_into_buf :: proc(
+	pg: ^pager.Pager,
+	rid: common.RID,
+	bytes_to_read: u32,
+	buf: []u8,
+) {
+	cur_page, _ := pager.get_page_by_id(pg, rid.page_id)
+	slot_id := rid.slot_num
+	pos := heap.get_page_header_size() + (slot_id * heap.get_page_free_ptr_size())
+	row_offset := utils.convert_buf_into_u32le(
+		cur_page.data,
+		pos,
+		heap.get_page_free_ptr_size() / 2,
+	)
+	copy(buf[:], cur_page.data[row_offset:row_offset + bytes_to_read])
 }
