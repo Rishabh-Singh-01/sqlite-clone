@@ -1,23 +1,26 @@
+// ----- SCHEMA DEFINITIONS -----
+// Structures and constants for defining table schemas.
 package schema
 
-// ----- SCHEMA METHODS  ----- //
+// ----- SCHEMA CONSTANTS -----
 SCHEMA_COL_COUNT_LEN_SIZE :: 4
-
 SCHEMA_COL_TYPE_LEN_SIZE :: 4
-
 SCHEMA_COL_NAME_LEN_SIZE :: 4
 
+// Schema_Column_Type represents the supported data types for a column.
 Schema_Column_Type :: enum {
 	Text,
 	Int,
 }
 
+// Schema_Column describes a single column in a table schema.
 Schema_Column :: struct {
 	type:     Schema_Column_Type,
 	name_len: u32,
 	name:     string,
 }
 
+// Schema describes the full structure of a table, including column definitions.
 Schema :: struct {
 	column_counts: u32,
 	columns:       []Schema_Column,

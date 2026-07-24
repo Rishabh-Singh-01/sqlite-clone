@@ -1,24 +1,15 @@
+// ----- COMMON CONSTANTS -----
+// Core database constants for page size, file paths, and database versions.
 package common
 
-@(private)
+// Size of the page type header in bytes.
 PAGE_TYPE_SIZE :: 4
 
-get_page_type_size :: proc() -> u32 {
-	return PAGE_TYPE_SIZE
-}
-
-@(private)
+// Total size of a single page in bytes.
 PAGE_TOTAL_SIZE :: 256
 
-get_page_total_size :: proc() -> u32 {
-	return PAGE_TOTAL_SIZE
-}
-
-@(private)
+// Default database file path.
 DB_FILE :: "bin/test.bin"
 
-get_db_file :: proc() -> string {
-	return DB_FILE
-}
-
+// Current database version.
 DB_VERSION :: 0

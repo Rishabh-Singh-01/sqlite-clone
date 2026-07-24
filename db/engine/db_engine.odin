@@ -1,3 +1,5 @@
+// ----- DATABASE ENGINE -----
+// Top-level entry point coordinating table, catalog, and storage interactions.
 package engine
 
 import "../../common/"
@@ -11,6 +13,8 @@ import "../schema/"
 import "../table/"
 import "core:fmt"
 
+// ----- CONSTANTS -----
+
 @(private)
 _CATALOG_TABLE_ID_FIXED :: 9999
 
@@ -23,6 +27,8 @@ DB :: struct {
 	catalog: table.Table_Generic,
 }
 
+// ----- BOOTSTRAP -----
+
 init_database :: proc() -> DB {
 	pg := pager.init()
 	hm := heap.init_heap_manager()
@@ -31,13 +37,14 @@ init_database :: proc() -> DB {
 	return DB{pg = pg, header = db_header}
 }
 
+// ----- TABLE MANAGEMENT -----
+
 @(private)
 write_schema_to_new_page :: proc(db: ^DB, sc: schema.Schema) -> page.Page {
-	buf_len := codec.get_serialize_row_len(sc) + schema.SCHEMA_COL_COUNT_LEN_SIZE
+	buf_len := codec.get_schema_serialized_len(sc) + schema.SCHEMA_COL_COUNT_LEN_SIZE
 	buf := make([]u8, buf_len)
 	defer (delete(buf))
-	codec.serialize_row(sc, buf, 0)
-	fmt.println(buf)
+	codec.serialize_schema(sc, buf, 0)
 	schema_page := schema.create_new_schema_page(&db.pg, buf)
 	return schema_page
 }
@@ -85,7 +92,6 @@ create_table :: proc(db: ^DB, name: string) {
 		val_bt.root.metadata.id,
 		schema_page,
 	)
-	fmt.println("0000")
 	btree.insert_into_btree(&db.catalog.bt, common.Key_RID_Pair{key = 0, rid = cr_rid}, &db.pg)
 }
 
@@ -95,7 +101,7 @@ open_table :: proc(db: ^DB, name: string) -> table.Table_Generic {
 	catalog_row_len := catalog.get_catalog_row_len(u32(len(name)))
 	buf := make([]u8, catalog_row_len)
 	defer (delete(buf))
-	catalog.read_catalog_row_into_buf(&db.pg, rid, catalog_row_len, buf)
+	catalog.read_catalog_row_from_page(&db.pg, rid, catalog_row_len, buf)
 	tb := table.extract_table_from_buf(buf)
 	tb.heap_manager = heap.init_heap_manager()
 	append(&tb.heap_manager.slotted_pages_id, tb.heap_root)
@@ -119,6 +125,8 @@ bootstrap :: proc(db: ^DB) {
 	db.catalog = catalog_tb
 }
 
+// ----- DEBUG -----
+
 debug_pages :: proc(db: ^DB) {
 	for _, &p in db.pg.buffer_pool {
 		p_type := page.get_page_type(p.data)
@@ -139,20 +147,20 @@ debug_pages :: proc(db: ^DB) {
 	}
 }
 
+// ----- ROW OPERATIONS -----
+
 insert_row_generic :: proc(db: ^DB, t: ^table.Table_Generic, user: codec.User) {
-	fmt.println(user)
-	len := codec.get_serialize_row_len(t.sc)
+	len := codec.get_schema_serialized_len(t.sc)
 	buf := make([]u8, len)
 	defer (delete(buf))
 	codec.serialize(user, buf, 0)
 	rid := heap.insert_into_heap_page(&t.heap_manager, &db.pg, buf)
-	fmt.println(rid)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &db.pg)
 }
 
 get_by_index :: proc(db: ^DB, t: ^table.Table_Generic, idx: u32) {
 	rid := btree.get_by_key(&db.pg, &t.bt.root, idx)
-	if rid.page_id == catalog._DB_HEADER_PAGE_ID_FIXED {
+	if rid.page_id == catalog.DB_HEADER_PAGE_ID {
 		fmt.println("No idx exists for: ", idx)
 		return
 	}

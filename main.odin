@@ -14,10 +14,8 @@ main :: proc() {
 	engine.create_table(&db, "user")
 	tb := engine.open_table(&db, "user")
 	fmt.println(tb)
-	// fmt.println(db.pg.buffer_pool)
-	// engine.debug_pages(&db)
-	// fmt.println(db.hm.slotted_pages_id[:])
-	// fmt.println(db.pg)
+	
+	// --- Load Mock JSON Data ---
 	users: []codec.User
 	user_json, _ := os.read_entire_file(
 		"assets/mock_user_table_random_1000.json",
@@ -25,13 +23,15 @@ main :: proc() {
 	)
 	_ = json.unmarshal(user_json, &users)
 
-	// user_table := table.init()
+	// --- Bulk Insert 1000 Users ---
 	for user in users {
 		engine.insert_row_generic(&db, &tb, user)
 	}
+	
+	// --- Scan & Traverse ---
 	table.scan_generic(tb.heap_manager, &db.pg, &tb)
 	table.traverse_index_generic(&tb, &db.pg)
+	
+	// --- Lookup Example ---
 	engine.get_by_index(&db, &tb, 929)
-
-	// table.destroy(&user_table)
 }

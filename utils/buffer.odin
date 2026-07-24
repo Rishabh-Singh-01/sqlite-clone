@@ -1,12 +1,16 @@
+// ----- BUFFER UTILITIES -----
+// Utilities for writing and reading little-endian u32 values to/from byte slices.
 package utils
 
 import "core:encoding/endian"
 
-convert_u32le_into_buf :: proc(offset_start: u32, len: u32, val: u32, buf: []u8) {
+// Writes a u32 value in little-endian format to a byte slice at the given offset.
+write_u32le :: proc(offset_start: u32, len: u32, val: u32, buf: []u8) {
 	endian.unchecked_put_u32le(buf[offset_start:offset_start + len], val)
 }
 
-convert_u32le_into_buf_ret_offset :: proc(
+// Writes a u32 value in little-endian format to a byte slice and returns the advanced offset.
+write_u32le_adv :: proc(
 	offset_start: u32,
 	len: u32,
 	val: u32,
@@ -16,6 +20,7 @@ convert_u32le_into_buf_ret_offset :: proc(
 	return offset_start + len
 }
 
-convert_buf_into_u32le :: proc(buf: []u8, offset_start: u32, len: u32) -> u32 {
+// Reads a u32 value in little-endian format from a byte slice at the given offset.
+read_u32le :: proc(buf: []u8, offset_start: u32, len: u32) -> u32 {
 	return endian.unchecked_get_u32le(buf[offset_start:offset_start + len])
 }

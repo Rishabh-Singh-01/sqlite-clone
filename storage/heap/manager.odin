@@ -1,3 +1,5 @@
+// ----- HEAP MANAGER -----
+// Manages the allocation and usage of slotted pages in the heap.
 package heap
 
 import "./../../common/"
@@ -7,6 +9,7 @@ import "./../page/"
 import "./../pager/"
 import "core:fmt"
 
+// HeapManager tracks the allocated pages for a given table's heap file.
 HeapManager :: struct {
 	// TODO: currently its in memory, later make it persist
 	slotted_pages_id: [dynamic]u32,
@@ -25,7 +28,7 @@ get_new_heap_page :: proc(hm: ^HeapManager, pg: ^pager.Pager) -> Slotted_Page {
 }
 
 insert :: proc(hm: ^HeapManager, pg: ^pager.Pager, user: codec.User) -> common.RID {
-	row_size := u32(codec.get_serialized_size(user))
+	row_size := u32(codec.get_user_serialized_size(user))
 	bytes_required := row_size + get_slot_size()
 	// cur_page, err := pager.get_last_page(pg)
 	cur_page := page.Page{}
@@ -42,24 +45,25 @@ insert :: proc(hm: ^HeapManager, pg: ^pager.Pager, user: codec.User) -> common.R
 
 	if !can_insert_row(cur_slotted_page, bytes_required) {
 		cur_page = pager.get_new_page(pg)
-		utils.convert_u32le_into_buf(
+		utils.write_u32le(
 			0,
-			common.get_page_type_size(),
+			common.PAGE_TYPE_SIZE,
 			page.get_page_type_num(page.Page_Type.Slotted),
 			cur_page.data,
 		)
-		utils.convert_u32le_into_buf(
-			common.get_page_type_size(),
+		utils.write_u32le(
+			common.PAGE_TYPE_SIZE,
 			get_page_free_ptr_size() / 2,
 			get_page_header_size(),
 			cur_page.data,
 		)
-		utils.convert_u32le_into_buf(
-			common.get_page_type_size() + (get_page_free_ptr_size() / 2),
+		utils.write_u32le(
+			common.PAGE_TYPE_SIZE + (get_page_free_ptr_size() / 2),
 			get_page_free_ptr_size() / 2,
-			common.get_page_total_size(),
+			common.PAGE_TOTAL_SIZE,
 			cur_page.data,
 		)
+		// TODO: duplicates prepare_slotted_page logic
 		cur_slotted_page = init_slotted_page(cur_page)
 		append(&hm.slotted_pages_id, cur_slotted_page.metadata.id)
 	}
@@ -73,14 +77,14 @@ insert_into_heap_page_via_id :: proc(
 	hm: ^HeapManager,
 	pg: ^pager.Pager,
 	row_bytes: []u8,
-	p_id: u32,
+	page_id: u32,
 ) -> common.RID {
 	row_size := u32(len(row_bytes))
 	bytes_required := row_size + get_slot_size()
 	cur_page := page.Page{}
 	cur_slotted_page := Slotted_Page{}
 
-	cur_page, _ = pager.get_page_by_id(pg, p_id)
+	cur_page, _ = pager.get_page_by_id(pg, page_id)
 	cur_slotted_page = init_slotted_page(cur_page)
 
 	if !can_insert_row(cur_slotted_page, bytes_required) {

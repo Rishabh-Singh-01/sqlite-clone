@@ -1,3 +1,14 @@
+// ----- CATALOG -----
+// Manages the internal catalog table that stores metadata for user tables.
+/*
+ * Catalog Row Binary Layout:
+ *
+ * ┌──────────┬──────────────┬──────────────────┬───────────┬────────────┬─────────────┐
+ * │ table_id │ table_name   │   table_name     │ heap_root │ index_root │ schema_page │
+ * │          │    _len      │  (name_len bytes)│           │            │             │
+ * │  4 bytes │   4 bytes    │    variable      │  4 bytes  │  4 bytes   │   4 bytes   │
+ * └──────────┴──────────────┴──────────────────┴───────────┴────────────┴─────────────┘
+ */
 package catalog
 
 import "./../../common/"
@@ -21,8 +32,9 @@ _CATALOG_ROW_INDEX_ROOT_SIZE :: 4
 @(private)
 _CATALOG_ROW_SCHEMA_ROOT_SIZE :: 4
 
-// ----- CATALOG METHODS  ----- //
+// ----- CATALOG METHODS -----
 
+// Catalog_Row represents one row in the internal catalog table (one entry per user table).
 Catalog_Row :: struct {
 	table_id:       u32,
 	table_name_len: u32,
@@ -60,13 +72,13 @@ Catalog :: struct {
 	hm: ^heap.HeapManager,
 }
 
-Catalog_Table :: struct {}
-
-// ----- MAIN METHODS  ----- //
+// ----- MAIN METHODS -----
 
 init_catalog :: proc(pg: ^pager.Pager, hm: ^heap.HeapManager) -> Catalog {
 	return Catalog{pg = pg, hm = hm}
 }
+
+// ----- ROW LAYOUT HELPERS -----
 
 get_catalog_row_len :: proc {
 	get_catalog_row_len_via_cr,
@@ -97,23 +109,39 @@ get_catalog_row_len_from_name_len :: proc(name_len: u32) -> u32 {
 	)
 }
 
+// ----- SERIALIZATION -----
+
 write_catalog_row_to_buf :: proc(cr: Catalog_Row, buf: []u8) {
 	offset := u32(0)
-	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_TABLE_ID_SIZE, cr.table_id, buf)
+
+	// [0..3] table_id
+	utils.write_u32le(offset, _CATALOG_ROW_TABLE_ID_SIZE, cr.table_id, buf)
 	offset += _CATALOG_ROW_TABLE_ID_SIZE
-	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_TABLE_NAME_LEN_SIZE, cr.table_name_len, buf)
+
+	// [4..7] table_name_len
+	utils.write_u32le(offset, _CATALOG_ROW_TABLE_NAME_LEN_SIZE, cr.table_name_len, buf)
 	offset += _CATALOG_ROW_TABLE_NAME_LEN_SIZE
+
+	// [8..8+name_len] table_name
 	copy(buf[offset:], transmute([]u8)cr.table_name)
 	offset += cr.table_name_len
-	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_HEAP_ROOT_SIZE, cr.heap_root, buf)
+
+	// [8+name_len..12+name_len] heap_root
+	utils.write_u32le(offset, _CATALOG_ROW_HEAP_ROOT_SIZE, cr.heap_root, buf)
 	offset += _CATALOG_ROW_HEAP_ROOT_SIZE
-	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_INDEX_ROOT_SIZE, cr.index_root, buf)
+
+	// [12+name_len..16+name_len] index_root
+	utils.write_u32le(offset, _CATALOG_ROW_INDEX_ROOT_SIZE, cr.index_root, buf)
 	offset += _CATALOG_ROW_INDEX_ROOT_SIZE
-	utils.convert_u32le_into_buf(offset, _CATALOG_ROW_SCHEMA_ROOT_SIZE, cr.schema_page, buf)
+
+	// [16+name_len..20+name_len] schema_page
+	utils.write_u32le(offset, _CATALOG_ROW_SCHEMA_ROOT_SIZE, cr.schema_page, buf)
 	offset += _CATALOG_ROW_SCHEMA_ROOT_SIZE
 }
 
-read_catalog_row_into_buf :: proc(
+// ----- DESERIALIZATION -----
+
+read_catalog_row_from_page :: proc(
 	pg: ^pager.Pager,
 	rid: common.RID,
 	bytes_to_read: u32,
@@ -122,10 +150,6 @@ read_catalog_row_into_buf :: proc(
 	cur_page, _ := pager.get_page_by_id(pg, rid.page_id)
 	slot_id := rid.slot_num
 	pos := heap.get_page_header_size() + (slot_id * heap.get_page_free_ptr_size())
-	row_offset := utils.convert_buf_into_u32le(
-		cur_page.data,
-		pos,
-		heap.get_page_free_ptr_size() / 2,
-	)
+	row_offset := utils.read_u32le(cur_page.data, pos, heap.get_page_free_ptr_size() / 2)
 	copy(buf[:], cur_page.data[row_offset:row_offset + bytes_to_read])
 }

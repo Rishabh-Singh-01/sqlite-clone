@@ -1,3 +1,12 @@
+// ----- DB HEADER -----
+/*
+ * DB Header Page Binary Layout (Page 0):
+ *
+ * ┌─────────────┬────────────┬───────────────────┬──────────────────────┐
+ * │  page_type  │ db_version │ catalog_heap_root │ catalog_index_root   │
+ * │   4 bytes   │  4 bytes   │      4 bytes      │       4 bytes        │
+ * └─────────────┴────────────┴───────────────────┴──────────────────────┘
+ */
 package catalog
 
 import "./../../common/"
@@ -17,7 +26,8 @@ _CATALOG_HEAP_ROOT_ID_SIZE :: 4
 @(private)
 _CATALOG_INDEX_ROOT_ID_SIZE :: 4
 
-_DB_HEADER_PAGE_ID_FIXED :: 0
+// Page 0 is always reserved for the database header.
+DB_HEADER_PAGE_ID :: 0
 
 /*
  * DB_Header is the page which displays all the db information 
@@ -34,11 +44,11 @@ DB_Header :: struct {
 	catalog_index_root: u32,
 }
 
-// ----- SIZES AND OFFSETS CALCULATIONS ----- //
+// ----- OFFSETS -----
 
 @(private)
 get_page_header_size :: proc() -> u32 {
-	return common.get_page_type_size()
+	return common.PAGE_TYPE_SIZE
 }
 
 @(private)
@@ -56,21 +66,23 @@ get_catalog_index_root_start_offset :: proc() -> u32 {
 	return get_catalog_heap_root_start_offset() + _CATALOG_HEAP_ROOT_ID_SIZE
 }
 
-// ----- WRITE OR EXTRACTION IN DB HEADER  ----- //
+// ----- WRITE -----
 
 @(private)
 write_page_header :: proc(p: ^page.Page) {
 	page.mark_page_with_type(p, page.Page_Type.DB_Header)
 }
 
+// ----- READ -----
+
 @(private)
 extract_db_version :: proc(p: page.Page) -> u32 {
-	return utils.convert_buf_into_u32le(p.data, get_db_version_start_offset(), _DB_VERSION_SIZE)
+	return utils.read_u32le(p.data, get_db_version_start_offset(), _DB_VERSION_SIZE)
 }
 
 @(private)
 write_db_version :: proc(p: ^page.Page) {
-	utils.convert_u32le_into_buf(
+	utils.write_u32le(
 		get_db_version_start_offset(),
 		_DB_VERSION_SIZE,
 		common.DB_VERSION,
@@ -80,7 +92,7 @@ write_db_version :: proc(p: ^page.Page) {
 
 @(private)
 extract_catalog_heap_root :: proc(p: page.Page) -> u32 {
-	return utils.convert_buf_into_u32le(
+	return utils.read_u32le(
 		p.data,
 		get_catalog_heap_root_start_offset(),
 		_CATALOG_HEAP_ROOT_ID_SIZE,
@@ -89,7 +101,7 @@ extract_catalog_heap_root :: proc(p: page.Page) -> u32 {
 
 @(private)
 write_catalog_heap_root :: proc(p: ^page.Page, id: u32) {
-	utils.convert_u32le_into_buf(
+	utils.write_u32le(
 		get_catalog_heap_root_start_offset(),
 		_CATALOG_HEAP_ROOT_ID_SIZE,
 		id,
@@ -99,7 +111,7 @@ write_catalog_heap_root :: proc(p: ^page.Page, id: u32) {
 
 @(private)
 extract_catalog_index_root :: proc(p: page.Page) -> u32 {
-	return utils.convert_buf_into_u32le(
+	return utils.read_u32le(
 		p.data,
 		get_catalog_index_root_start_offset(),
 		_CATALOG_INDEX_ROOT_ID_SIZE,
@@ -108,7 +120,7 @@ extract_catalog_index_root :: proc(p: page.Page) -> u32 {
 
 @(private)
 write_catalog_index_root :: proc(p: ^page.Page, id: u32) {
-	utils.convert_u32le_into_buf(
+	utils.write_u32le(
 		get_catalog_index_root_start_offset(),
 		_CATALOG_INDEX_ROOT_ID_SIZE,
 		id,
@@ -116,7 +128,7 @@ write_catalog_index_root :: proc(p: ^page.Page, id: u32) {
 	)
 }
 
-// ----- MAIN METHODS  ----- //
+// ----- INIT / LOAD -----
 
 init_db_header :: proc(pg: ^pager.Pager, hm: ^heap.HeapManager) -> DB_Header {
 	db_header_page := pager.get_new_page(pg)
@@ -138,7 +150,7 @@ init_db_header :: proc(pg: ^pager.Pager, hm: ^heap.HeapManager) -> DB_Header {
 }
 
 get_db_header :: proc(pg: ^pager.Pager) -> DB_Header {
-	db_header_page, _ := pager.get_page_by_id(pg, _DB_HEADER_PAGE_ID_FIXED)
+	db_header_page, _ := pager.get_page_by_id(pg, DB_HEADER_PAGE_ID)
 	return DB_Header {
 		pg = pg,
 		db_version = extract_db_version(db_header_page),
@@ -146,6 +158,8 @@ get_db_header :: proc(pg: ^pager.Pager) -> DB_Header {
 		catalog_index_root = extract_catalog_index_root(db_header_page),
 	}
 }
+
+// ----- DEBUG -----
 
 debug_db_header_page :: proc(p: page.Page) {
 	db_version := extract_db_version(p)

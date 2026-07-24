@@ -1,3 +1,5 @@
+// ----- SERIALIZATION -----
+// Utilities for serializing table schemas and row data into byte buffers.
 package codec
 
 import "../../db/schema/"
@@ -8,7 +10,7 @@ User :: struct {
 	name: string,
 }
 
-get_serialized_size :: proc(val: User) -> int {
+get_user_serialized_size :: proc(val: User) -> int {
 	return 4 + 4 + len(val.name)
 }
 
@@ -28,7 +30,7 @@ serialize_num :: proc(num: u32, offset: u32, buf: []u8) {
 	endian.unchecked_put_u32le(buf[offset:offset + 4], num)
 }
 
-get_serialize_row_len :: proc(sc: schema.Schema) -> u32 {
+get_schema_serialized_len :: proc(sc: schema.Schema) -> u32 {
 	len := u32(0)
 	for col in sc.columns {
 		len += schema.SCHEMA_COL_TYPE_LEN_SIZE
@@ -38,7 +40,7 @@ get_serialize_row_len :: proc(sc: schema.Schema) -> u32 {
 	return len
 }
 
-serialize_row :: proc(sc: schema.Schema, buf: []u8, offset: u32) {
+serialize_schema :: proc(sc: schema.Schema, buf: []u8, offset: u32) {
 	off := offset
 	endian.unchecked_put_u32le(buf[off:], sc.column_counts)
 	off += schema.SCHEMA_COL_COUNT_LEN_SIZE

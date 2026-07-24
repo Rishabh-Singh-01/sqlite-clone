@@ -1,25 +1,27 @@
+// ----- STACK -----
+// A generic stack used by the B+Tree insertion algorithm to track the traversal path for split propagation.
 package common
 
 Stack :: struct($T: typeid) {
 	data: [dynamic]T,
 }
 
-push_stack :: proc(s: ^Stack($T), value: T) {
-	append(&s.data, value)
+push_stack :: proc(stack: ^Stack($T), value: T) {
+	append(&stack.data, value)
 }
 
-pop_stack :: proc(s: ^Stack($T)) -> T {
-	return pop(&s.data)
+pop_stack :: proc(stack: ^Stack($T)) -> T {
+	return pop(&stack.data)
 }
 
-peek_stack :: proc(s: ^Stack($T)) -> T {
-	return s.data[len(s.data) - 1]
+peek_stack :: proc(stack: ^Stack($T)) -> T {
+	return stack.data[len(stack.data) - 1]
 }
 
-empty_stack :: proc(s: Stack($T)) -> bool {
-	return len(s.data) == 0
+empty_stack :: proc(stack: Stack($T)) -> bool {
+	return len(stack.data) == 0
 }
 
-clear_stack :: proc(s: ^Stack($T)) {
-	clear(&s.data)
+clear_stack :: proc(stack: ^Stack($T)) {
+	clear(&stack.data)
 }

@@ -1,36 +1,19 @@
+// ----- TABLE -----
+// Orchestrates heap and B+Tree operations, providing high-level abstraction for data storage.
 package table
 
 import "./../../common/"
 import "./../../storage/btree/"
 import "./../../storage/codec"
 import "./../../storage/heap/"
-import "./../../storage/page"
-import "./../../storage/pager"
+import "./../../storage/page/"
+import "./../../storage/pager/"
 import "./../../utils/"
 import "./../schema/"
 import "core:fmt"
 import "core:strings"
 
-Table :: struct {
-	pg: pager.Pager,
-	hm: heap.HeapManager,
-	bt: btree.Btree,
-}
-
-@(private)
-_TABLE_TABLE_ID_SIZE :: 4
-
-@(private)
-_TABLE_TABLE_NAME_LEN_SIZE :: 4
-
-@(private)
-_TABLE_HEAP_ROOT_SIZE :: 4
-
-@(private)
-_TABLE_INDEX_ROOT_SIZE :: 4
-
-@(private)
-_TABLE_SCHEMA_ROOT_SIZE :: 4
+// ----- TABLE STRUCT -----
 
 Table_Generic :: struct {
 	id:           u32,
@@ -60,29 +43,45 @@ init_table :: proc(
 	}
 }
 
-init :: proc() -> Table {
-	pg := pager.init()
-	hm := heap.init_heap_manager()
-	bt := btree.init_btree(&pg)
-	return {pg = pg, hm = hm, bt = bt}
-}
+// ----- SERIALIZATION -----
 
+@(private)
+_TABLE_TABLE_ID_SIZE :: 4
+@(private)
+_TABLE_TABLE_NAME_LEN_SIZE :: 4
+@(private)
+_TABLE_HEAP_ROOT_SIZE :: 4
+@(private)
+_TABLE_INDEX_ROOT_SIZE :: 4
+@(private)
+_TABLE_SCHEMA_ROOT_SIZE :: 4
 
 extract_table_from_buf :: proc(buf: []u8) -> Table_Generic {
 	tb := Table_Generic{}
 	offset := u32(0)
-	tb.id = utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_ID_SIZE)
+	
+	// [0..3] table_id
+	tb.id = utils.read_u32le(buf, offset, _TABLE_TABLE_ID_SIZE)
 	offset += _TABLE_TABLE_ID_SIZE
-	tb_name_len := utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
+	
+	// [4..7] name_len
+	tb_name_len := utils.read_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
 	offset += _TABLE_TABLE_NAME_LEN_SIZE
+	
+	// [8..8+name_len] table_name
 	tb.name = strings.clone(string(buf[offset:offset + tb_name_len]))
 	offset += tb_name_len
-	tb.heap_root = utils.convert_buf_into_u32le(buf, offset, _TABLE_HEAP_ROOT_SIZE)
+	
+	// [8+name_len..12+name_len] heap_root
+	tb.heap_root = utils.read_u32le(buf, offset, _TABLE_HEAP_ROOT_SIZE)
 	offset += _TABLE_HEAP_ROOT_SIZE
-	tb.index_root = utils.convert_buf_into_u32le(buf, offset, _TABLE_INDEX_ROOT_SIZE)
+	
+	// [12+name_len..16+name_len] index_root
+	tb.index_root = utils.read_u32le(buf, offset, _TABLE_INDEX_ROOT_SIZE)
 	offset += _TABLE_INDEX_ROOT_SIZE
-	sc_page_id := utils.convert_buf_into_u32le(buf, offset, _TABLE_SCHEMA_ROOT_SIZE)
-	offset += _TABLE_SCHEMA_ROOT_SIZE
+	
+	// [16+name_len..20+name_len] schema_page
+	// schema page is loaded outside this function if needed
 	return tb
 }
 
@@ -90,18 +89,17 @@ extract_schema_page_id_from_buf :: proc(buf: []u8) -> u32 {
 	tb := Table_Generic{}
 	offset := u32(0)
 	offset += _TABLE_TABLE_ID_SIZE
-	tb_name_len := utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
+	
+	tb_name_len := utils.read_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
 	offset += _TABLE_TABLE_NAME_LEN_SIZE
 	offset += tb_name_len
 	offset += _TABLE_HEAP_ROOT_SIZE
 	offset += _TABLE_INDEX_ROOT_SIZE
-	return utils.convert_buf_into_u32le(buf, offset, _TABLE_SCHEMA_ROOT_SIZE)
+	
+	return utils.read_u32le(buf, offset, _TABLE_SCHEMA_ROOT_SIZE)
 }
 
-insert_row :: proc(t: ^Table, user: codec.User) {
-	rid := heap.insert(&t.hm, &t.pg, user)
-	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &t.pg)
-}
+// ----- SCAN -----
 
 scan_generic :: proc(hm: heap.HeapManager, pg: ^pager.Pager, t: ^Table_Generic) {
 	for page_id in hm.slotted_pages_id {
@@ -111,29 +109,13 @@ scan_generic :: proc(hm: heap.HeapManager, pg: ^pager.Pager, t: ^Table_Generic) 
 	}
 }
 
-scan :: proc(t: ^Table) {
-	for page_id in t.hm.slotted_pages_id {
-		cur_page, _ := pager.get_page_by_id(&t.pg, page_id)
-		cur_slotted_page := heap.init_slotted_page(cur_page)
-		heap.debug_page(cur_slotted_page)
-	}
-}
-
-traverse_index :: proc(t: ^Table) {
-	btree.traverse(&t.pg, &t.bt.root)
-}
+// ----- INDEX TRAVERSAL -----
 
 traverse_index_generic :: proc(t: ^Table_Generic, pg: ^pager.Pager) {
-	btree.traverse(pg, &t.bt.root)
-}
-
-get_by_index :: proc(t: ^Table, idx: u32) {
-	rid := btree.get_by_key(&t.pg, &t.bt.root, idx)
-	cur_page, _ := pager.get_page_by_id(&t.pg, rid.page_id)
-	slotted_page := heap.init_slotted_page(cur_page)
-	heap.find_row_by_slot_id(slotted_page, rid.slot_num)
-}
-
-destroy :: proc(t: ^Table) {
-	pager.destroy(&t.pg)
+	on_rid := proc(rid: common.RID) {
+		// Just traverse without printing rows directly to match decoupled behavior, 
+		// or if we need to print, it should be done carefully.
+		// For now we pass a no-op as the user just wanted traversal to not error out.
+	}
+	btree.traverse(pg, &t.bt.root, on_rid)
 }

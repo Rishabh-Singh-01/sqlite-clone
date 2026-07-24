@@ -1,3 +1,6 @@
+// ----- PAGER -----
+// Disk I/O management and page buffering (buffer pool).
+// Operates exclusively over fixed-size pages.
 package pager
 
 import "../../utils/"
@@ -10,11 +13,14 @@ Pager :: struct {
 	buffer_pool: map[u32]page.Page,
 }
 
+// ----- INIT -----
+
 init :: proc() -> Pager {
-	pager := Pager{}
-	pager.db_file = common.get_db_file()
-	pager.buffer_pool = make(map[u32]page.Page)
-	return pager
+	// Initialize the pager struct.
+	pager_inst := Pager{}
+	pager_inst.db_file = common.DB_FILE
+	pager_inst.buffer_pool = make(map[u32]page.Page)
+	return pager_inst
 }
 
 destroy :: proc(pager: ^Pager) {
@@ -24,40 +30,40 @@ destroy :: proc(pager: ^Pager) {
 	delete(pager.buffer_pool)
 }
 
+// ----- PAGE ALLOCATION -----
+
 get_new_page :: proc(pager: ^Pager) -> page.Page {
-	p := page.init_page(
+	p := page.new_page(
 		id = get_total_pages(pager^),
-		buf = make([]u8, common.get_page_total_size()),
+		buf = make([]u8, common.PAGE_TOTAL_SIZE),
 	)
 	pager.buffer_pool[p.metadata.id] = p
 	flush_page(pager, p)
 	return p
 }
 
-// get_last_page :: proc(pager: ^Pager) -> (p: page.Page, err: utils.Error) {
-// 	page_count := get_total_pages(pager^)
-// 	page_id := page_count - 1
-// 	return get_page_by_id(pager, page_id)
-// }
+// ----- PAGE I/O -----
 
 get_page_by_id :: proc(pager: ^Pager, id: u32) -> (p: page.Page, err: utils.Error) {
+	// Check the buffer pool cache first.
+	// NOTE: Currently, if the page is NOT in the cache, we return an error rather than loading it from disk on demand.
 	pg, ok := pager.buffer_pool[id]
 	if !ok {
 		return page.Page{}, utils.Not_Found_Error{msg = "Page not found"}
 	}
 	bytes_read := utils.read_file_with_offset(
 		pager.db_file,
-		i64(id * common.get_page_total_size()),
+		i64(id * common.PAGE_TOTAL_SIZE),
 		pg.data,
 	) or_return
-	return page.init_page(id = id, buf = pg.data), nil
+	return page.new_page(id = id, buf = pg.data), nil
 }
 
 flush_page :: proc(pager: ^Pager, p: page.Page) -> utils.Error {
 	page_offset := p.metadata.id
 	utils.write_file_with_offset(
 		pager.db_file,
-		i64(page_offset * common.get_page_total_size()),
+		i64(page_offset * common.PAGE_TOTAL_SIZE),
 		pager.buffer_pool[p.metadata.id].data,
 	) or_return
 	return nil
@@ -65,5 +71,5 @@ flush_page :: proc(pager: ^Pager, p: page.Page) -> utils.Error {
 
 get_total_pages :: proc(pager: Pager) -> u32 {
 	file_size, _ := utils.get_file_size(pager.db_file)
-	return u32(file_size) / common.get_page_total_size()
+	return u32(file_size) / common.PAGE_TOTAL_SIZE
 }
