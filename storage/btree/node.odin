@@ -817,18 +817,13 @@ propogate_split :: proc(bt: ^Btree, param: Split_Node_Result, pg: ^pager.Pager) 
 insert_into_btree :: proc(bt: ^Btree, pair: common.Key_RID_Pair, pg: ^pager.Pager) {
 	common.clear_stack(&bt.stack)
 
-	fmt.println(1.1)
 	fmt.println(bt.root.metadata.id)
 	leaf_page := descend_tree_till_leaf(bt, pair.key, pg)
-	fmt.println(1.2)
 	insertion_completed := insert_into_leaf_and_flush(&leaf_page, pair, pg)
-	fmt.println(1.3)
 	if insertion_completed {
 		return
 	}
 
-	fmt.println(1.4)
 	result := split_leaf(leaf_page, pair, pg)
-	fmt.println(1.5)
 	propogate_split(bt, result, pg)
 }

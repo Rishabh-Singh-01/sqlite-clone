@@ -91,6 +91,5 @@ extract_schema :: proc(p: page.Page) -> Schema {
 		sc.columns[idx] = sc_col
 	}
 
-	fmt.println("yo", p.metadata.id)
 	return sc
 }

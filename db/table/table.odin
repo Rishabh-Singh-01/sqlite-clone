@@ -74,8 +74,6 @@ extract_table_from_buf :: proc(buf: []u8) -> Table_Generic {
 	offset += _TABLE_TABLE_ID_SIZE
 	tb_name_len := utils.convert_buf_into_u32le(buf, offset, _TABLE_TABLE_NAME_LEN_SIZE)
 	offset += _TABLE_TABLE_NAME_LEN_SIZE
-	fmt.println("fsffasfds")
-	fmt.println(buf[offset:offset + tb_name_len])
 	tb.name = strings.clone(string(buf[offset:offset + tb_name_len]))
 	offset += tb_name_len
 	tb.heap_root = utils.convert_buf_into_u32le(buf, offset, _TABLE_HEAP_ROOT_SIZE)
@@ -102,6 +100,14 @@ extract_schema_page_id_from_buf :: proc(buf: []u8) -> u32 {
 insert_row :: proc(t: ^Table, user: codec.User) {
 	rid := heap.insert(&t.hm, &t.pg, user)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &t.pg)
+}
+
+scan_generic :: proc(hm: heap.HeapManager, pg: ^pager.Pager, t: ^Table_Generic) {
+	for page_id in hm.slotted_pages_id {
+		cur_page, _ := pager.get_page_by_id(pg, page_id)
+		cur_slotted_page := heap.init_slotted_page(cur_page)
+		heap.debug_page(cur_slotted_page)
+	}
 }
 
 scan :: proc(t: ^Table) {

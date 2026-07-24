@@ -8,7 +8,7 @@ get_page_type_size :: proc() -> u32 {
 }
 
 @(private)
-PAGE_TOTAL_SIZE :: 64
+PAGE_TOTAL_SIZE :: 256
 
 get_page_total_size :: proc() -> u32 {
 	return PAGE_TOTAL_SIZE

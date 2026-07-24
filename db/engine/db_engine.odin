@@ -63,7 +63,6 @@ write_catalog_row_into_heap_page :: proc(
 	buf := make([]u8, catalog_row_len)
 	defer (delete(buf))
 	catalog.write_catalog_row_to_buf(catalog_row, buf)
-	fmt.println("Catalog row buf", buf)
 	return heap.insert_into_heap_page_via_id(&db.hm, &db.pg, buf, db.header.catalog_heap_root)
 }
 
@@ -98,6 +97,7 @@ open_table :: proc(db: ^DB, name: string) -> table.Table_Generic {
 	defer (delete(buf))
 	catalog.read_catalog_row_into_buf(&db.pg, rid, catalog_row_len, buf)
 	tb := table.extract_table_from_buf(buf)
+	tb.bt = btree.get_btree(&db.pg, tb.index_root)
 	sc_page_id := table.extract_schema_page_id_from_buf(buf)
 	p, _ := pager.get_page_by_id(&db.pg, sc_page_id)
 	tb.sc = schema.extract_schema(p)
@@ -136,15 +136,14 @@ debug_pages :: proc(db: ^DB) {
 }
 
 insert_row_generic :: proc(db: ^DB, t: ^table.Table_Generic, user: codec.User) {
-	fmt.println(1)
+	fmt.println(user)
 	len := codec.get_serialize_row_len(t.sc)
 	buf := make([]u8, len)
 	defer (delete(buf))
-	codec.rid := heap.insert_into_heap_page_via_id(&db.hm, &db.pg, user, t.heap_root)
+	codec.serialize(user, buf, 0)
+	rid := heap.insert_into_heap_page_via_id(&db.hm, &db.pg, buf, t.heap_root)
 	fmt.println(rid)
-	fmt.println(2)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &db.pg)
-	fmt.println(3)
 }
 
 get_by_index :: proc(db: ^DB, t: ^table.Table_Generic, idx: u32) {

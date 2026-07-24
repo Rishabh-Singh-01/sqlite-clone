@@ -13,19 +13,21 @@ main :: proc() {
 	engine.bootstrap(&db)
 	engine.create_table(&db, "user")
 	tb := engine.open_table(&db, "user")
+	fmt.println(tb)
 	// fmt.println(db.pg.buffer_pool)
 	// engine.debug_pages(&db)
-	fmt.println(db.hm.slotted_pages_id[:])
+	// fmt.println(db.hm.slotted_pages_id[:])
 	// fmt.println(db.pg)
 	users: []codec.User
-	user_json, _ := os.read_entire_file("assets/mock_user_table_3.json", context.allocator)
+	user_json, _ := os.read_entire_file("assets/mock_user_table_100.json", context.allocator)
 	_ = json.unmarshal(user_json, &users)
 
 	// user_table := table.init()
 	for user in users {
+		fmt.println(user)
 		engine.insert_row_generic(&db, &tb, user)
 	}
-	// table.scan(&user_table)
+	table.scan_generic(db.hm, &db.pg, &tb)
 	// table.traverse_index(&user_table)
 	// engine.get_by_index(&db, &tb, 698)
 
