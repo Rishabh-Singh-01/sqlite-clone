@@ -17,7 +17,6 @@ _CATALOG_HEAP_ROOT_ID_SIZE :: 4
 @(private)
 _CATALOG_INDEX_ROOT_ID_SIZE :: 4
 
-@(private)
 _DB_HEADER_PAGE_ID_FIXED :: 0
 
 /*

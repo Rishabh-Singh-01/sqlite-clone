@@ -33,12 +33,13 @@ _TABLE_INDEX_ROOT_SIZE :: 4
 _TABLE_SCHEMA_ROOT_SIZE :: 4
 
 Table_Generic :: struct {
-	id:         u32,
-	name:       string,
-	heap_root:  u32,
-	index_root: u32,
-	sc:         schema.Schema,
-	bt:         btree.Btree,
+	id:           u32,
+	name:         string,
+	heap_root:    u32,
+	heap_manager: heap.HeapManager,
+	index_root:   u32,
+	sc:           schema.Schema,
+	bt:           btree.Btree,
 }
 
 init_table :: proc(
@@ -120,6 +121,10 @@ scan :: proc(t: ^Table) {
 
 traverse_index :: proc(t: ^Table) {
 	btree.traverse(&t.pg, &t.bt.root)
+}
+
+traverse_index_generic :: proc(t: ^Table_Generic, pg: ^pager.Pager) {
+	btree.traverse(pg, &t.bt.root)
 }
 
 get_by_index :: proc(t: ^Table, idx: u32) {

@@ -91,3 +91,25 @@ insert_into_heap_page_via_id :: proc(
 	pager.flush_page(pg, cur_page)
 	return common.RID{page_id = cur_slotted_page.metadata.id, slot_num = slot_num}
 }
+
+
+insert_into_heap_page :: proc(hm: ^HeapManager, pg: ^pager.Pager, row_bytes: []u8) -> common.RID {
+	row_size := u32(len(row_bytes))
+	bytes_required := row_size + get_slot_size()
+	cur_page := page.Page{}
+	cur_slotted_page := Slotted_Page{}
+
+	p_id := hm.slotted_pages_id[len(hm.slotted_pages_id) - 1]
+	cur_page, _ = pager.get_page_by_id(pg, p_id)
+	cur_slotted_page = init_slotted_page(cur_page)
+
+	if !can_insert_row(cur_slotted_page, bytes_required) {
+		cur_page = pager.get_new_page(pg)
+		cur_slotted_page = prepare_slotted_page(cur_page)
+		append(&hm.slotted_pages_id, cur_slotted_page.metadata.id)
+	}
+
+	slot_num := update_page_row_bytes(&cur_slotted_page, row_size, row_bytes)
+	pager.flush_page(pg, cur_page)
+	return common.RID{page_id = cur_slotted_page.metadata.id, slot_num = slot_num}
+}

@@ -19,7 +19,6 @@ _CATALOG_TABLE_NAME_FIXED :: "i_t_catalog"
 
 DB :: struct {
 	pg:      pager.Pager,
-	hm:      heap.HeapManager,
 	header:  catalog.DB_Header,
 	catalog: table.Table_Generic,
 }
@@ -63,7 +62,7 @@ write_catalog_row_into_heap_page :: proc(
 	buf := make([]u8, catalog_row_len)
 	defer (delete(buf))
 	catalog.write_catalog_row_to_buf(catalog_row, buf)
-	return heap.insert_into_heap_page_via_id(&db.hm, &db.pg, buf, db.header.catalog_heap_root)
+	return heap.insert_into_heap_page(&db.catalog.heap_manager, &db.pg, buf)
 }
 
 create_table :: proc(db: ^DB, name: string) {
@@ -75,7 +74,7 @@ create_table :: proc(db: ^DB, name: string) {
 		},
 	}
 
-	val_heap_page := heap.get_new_heap_page(&db.hm, &db.pg)
+	val_heap_page := heap.get_new_heap_page(&db.catalog.heap_manager, &db.pg)
 	val_bt := btree.init_btree(&db.pg)
 	schema_page := write_schema_to_new_page(db, user_schema)
 	cr_rid := write_catalog_row_into_heap_page(
@@ -86,6 +85,7 @@ create_table :: proc(db: ^DB, name: string) {
 		val_bt.root.metadata.id,
 		schema_page,
 	)
+	fmt.println("0000")
 	btree.insert_into_btree(&db.catalog.bt, common.Key_RID_Pair{key = 0, rid = cr_rid}, &db.pg)
 }
 
@@ -97,6 +97,8 @@ open_table :: proc(db: ^DB, name: string) -> table.Table_Generic {
 	defer (delete(buf))
 	catalog.read_catalog_row_into_buf(&db.pg, rid, catalog_row_len, buf)
 	tb := table.extract_table_from_buf(buf)
+	tb.heap_manager = heap.init_heap_manager()
+	append(&tb.heap_manager.slotted_pages_id, tb.heap_root)
 	tb.bt = btree.get_btree(&db.pg, tb.index_root)
 	sc_page_id := table.extract_schema_page_id_from_buf(buf)
 	p, _ := pager.get_page_by_id(&db.pg, sc_page_id)
@@ -110,6 +112,8 @@ bootstrap :: proc(db: ^DB) {
 	catalog_tb.id = _CATALOG_TABLE_ID_FIXED
 	catalog_tb.name = _CATALOG_TABLE_NAME_FIXED
 	catalog_tb.heap_root = db_header.catalog_heap_root
+	catalog_tb.heap_manager = heap.init_heap_manager()
+	append(&catalog_tb.heap_manager.slotted_pages_id, catalog_tb.heap_root)
 	catalog_tb.index_root = db_header.catalog_index_root
 	catalog_tb.bt = btree.get_btree(&db.pg, db_header.catalog_index_root)
 	db.catalog = catalog_tb
@@ -141,13 +145,17 @@ insert_row_generic :: proc(db: ^DB, t: ^table.Table_Generic, user: codec.User) {
 	buf := make([]u8, len)
 	defer (delete(buf))
 	codec.serialize(user, buf, 0)
-	rid := heap.insert_into_heap_page_via_id(&db.hm, &db.pg, buf, t.heap_root)
+	rid := heap.insert_into_heap_page(&t.heap_manager, &db.pg, buf)
 	fmt.println(rid)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &db.pg)
 }
 
 get_by_index :: proc(db: ^DB, t: ^table.Table_Generic, idx: u32) {
 	rid := btree.get_by_key(&db.pg, &t.bt.root, idx)
+	if rid.page_id == catalog._DB_HEADER_PAGE_ID_FIXED {
+		fmt.println("No idx exists for: ", idx)
+		return
+	}
 	cur_page, _ := pager.get_page_by_id(&db.pg, rid.page_id)
 	slotted_page := heap.init_slotted_page(cur_page)
 	heap.find_row_by_slot_id(slotted_page, rid.slot_num)

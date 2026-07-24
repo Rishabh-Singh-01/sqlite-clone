@@ -19,17 +19,19 @@ main :: proc() {
 	// fmt.println(db.hm.slotted_pages_id[:])
 	// fmt.println(db.pg)
 	users: []codec.User
-	user_json, _ := os.read_entire_file("assets/mock_user_table_100.json", context.allocator)
+	user_json, _ := os.read_entire_file(
+		"assets/mock_user_table_random_1000.json",
+		context.allocator,
+	)
 	_ = json.unmarshal(user_json, &users)
 
 	// user_table := table.init()
 	for user in users {
-		fmt.println(user)
 		engine.insert_row_generic(&db, &tb, user)
 	}
-	table.scan_generic(db.hm, &db.pg, &tb)
-	// table.traverse_index(&user_table)
-	// engine.get_by_index(&db, &tb, 698)
+	table.scan_generic(tb.heap_manager, &db.pg, &tb)
+	table.traverse_index_generic(&tb, &db.pg)
+	engine.get_by_index(&db, &tb, 929)
 
 	// table.destroy(&user_table)
 }
