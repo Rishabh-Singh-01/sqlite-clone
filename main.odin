@@ -1,37 +1,44 @@
 package main
 
+import "./db/engine/"
+import "./db/row"
 import "./db/table"
 import "core:encoding/json"
-import "core:fmt"
 import "core:os"
-import "db/catalog"
-import "db/engine"
+import "db/schema"
 import "storage/codec"
 
 main :: proc() {
 	db := engine.init_database()
 	engine.bootstrap(&db)
-	engine.create_table(&db, "user")
+
+	sc_id := schema.build_schema_column(schema.Schema_Column_Type.Int, "id")
+	sc_name := schema.build_schema_column(schema.Schema_Column_Type.Text, "name")
+	sc := schema.build_schema(sc_id, sc_name)
+
+	engine.create_table(&db, "user", sc)
 	tb := engine.open_table(&db, "user")
-	fmt.println(tb)
-	
+
 	// --- Load Mock JSON Data ---
 	users: []codec.User
-	user_json, _ := os.read_entire_file(
-		"assets/mock_user_table_random_1000.json",
-		context.allocator,
-	)
+	user_json, _ := os.read_entire_file("assets/mock_user_table_100.json", context.allocator)
 	_ = json.unmarshal(user_json, &users)
 
 	// --- Bulk Insert 1000 Users ---
 	for user in users {
-		engine.insert_row_generic(&db, &tb, user)
+		user_row := row.init_row(sc)
+		row.add_value(&user_row, row.Row_Value(i32(user.id)))
+		row.add_value(&user_row, row.Row_Value(user.name))
+
+		engine.insert_row(&db, &tb, user_row)
+
+		row.destroy(&user_row)
 	}
-	
+
 	// --- Scan & Traverse ---
 	table.scan_generic(tb.heap_manager, &db.pg, &tb)
 	table.traverse_index_generic(&tb, &db.pg)
-	
+
 	// --- Lookup Example ---
 	engine.get_by_index(&db, &tb, 929)
 }

@@ -3,6 +3,7 @@
 package engine
 
 import "../../common/"
+import "../../db/row/"
 import "../../storage/btree/"
 import "../../storage/codec/"
 import "../../storage/heap/"
@@ -24,7 +25,7 @@ _CATALOG_TABLE_NAME_FIXED :: "i_t_catalog"
 DB :: struct {
 	pg:      pager.Pager,
 	header:  catalog.DB_Header,
-	catalog: table.Table_Generic,
+	catalog: table.Table,
 }
 
 // ----- BOOTSTRAP -----
@@ -72,18 +73,10 @@ write_catalog_row_into_heap_page :: proc(
 	return heap.insert_into_heap_page(&db.catalog.heap_manager, &db.pg, buf)
 }
 
-create_table :: proc(db: ^DB, name: string) {
-	user_schema := schema.Schema {
-		column_counts = 2,
-		columns       = []schema.Schema_Column {
-			{type = schema.Schema_Column_Type.Int, name_len = 2, name = "id"},
-			{type = schema.Schema_Column_Type.Text, name_len = 4, name = "name"},
-		},
-	}
-
+create_table :: proc(db: ^DB, name: string, sc: schema.Schema) {
 	val_heap_page := heap.get_new_heap_page(&db.catalog.heap_manager, &db.pg)
 	val_bt := btree.init_btree(&db.pg)
-	schema_page := write_schema_to_new_page(db, user_schema)
+	schema_page := write_schema_to_new_page(db, sc)
 	cr_rid := write_catalog_row_into_heap_page(
 		db,
 		0,
@@ -95,7 +88,7 @@ create_table :: proc(db: ^DB, name: string) {
 	btree.insert_into_btree(&db.catalog.bt, common.Key_RID_Pair{key = 0, rid = cr_rid}, &db.pg)
 }
 
-open_table :: proc(db: ^DB, name: string) -> table.Table_Generic {
+open_table :: proc(db: ^DB, name: string) -> table.Table {
 	// TODO: think about name to id conversion
 	rid := btree.get_by_key(&db.pg, &db.catalog.bt.root, 0)
 	catalog_row_len := catalog.get_catalog_row_len(u32(len(name)))
@@ -113,7 +106,7 @@ open_table :: proc(db: ^DB, name: string) -> table.Table_Generic {
 }
 
 bootstrap :: proc(db: ^DB) {
-	catalog_tb := table.Table_Generic{}
+	catalog_tb := table.Table{}
 	db_header := catalog.get_db_header(&db.pg)
 	catalog_tb.id = _CATALOG_TABLE_ID_FIXED
 	catalog_tb.name = _CATALOG_TABLE_NAME_FIXED
@@ -149,16 +142,17 @@ debug_pages :: proc(db: ^DB) {
 
 // ----- ROW OPERATIONS -----
 
-insert_row_generic :: proc(db: ^DB, t: ^table.Table_Generic, user: codec.User) {
+insert_row :: proc(db: ^DB, t: ^table.Table, r: row.Row) {
 	len := codec.get_schema_serialized_len(t.sc)
 	buf := make([]u8, len)
 	defer (delete(buf))
-	codec.serialize(user, buf, 0)
+	codec.serialize_row(r, buf, 0)
 	rid := heap.insert_into_heap_page(&t.heap_manager, &db.pg, buf)
-	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = user.id, rid = rid}, &db.pg)
+	val := row.get_value_num(r, 0)
+	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = u32(val), rid = rid}, &db.pg)
 }
 
-get_by_index :: proc(db: ^DB, t: ^table.Table_Generic, idx: u32) {
+get_by_index :: proc(db: ^DB, t: ^table.Table, idx: u32) {
 	rid := btree.get_by_key(&db.pg, &t.bt.root, idx)
 	if rid.page_id == catalog.DB_HEADER_PAGE_ID {
 		fmt.println("No idx exists for: ", idx)

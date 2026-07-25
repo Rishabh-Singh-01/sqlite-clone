@@ -2,6 +2,7 @@
 // Utilities for serializing table schemas and row data into byte buffers.
 package codec
 
+import "../../db/row/"
 import "../../db/schema/"
 import "core:encoding/endian"
 
@@ -12,6 +13,33 @@ User :: struct {
 
 get_user_serialized_size :: proc(val: User) -> int {
 	return 4 + 4 + len(val.name)
+}
+
+@(private)
+_CODEC_SER_ROW_VALUE_INT_SIZE :: 4
+
+@(private)
+_CODEC_SER_ROW_VALUE_NAME_LEN_SIZE :: 4
+
+serialize_row :: proc(r: row.Row, buf: []u8, offset: u32) {
+	off := offset
+	for val in r.value {
+		switch v in val {
+		case i32:
+			{
+				endian.put_i32(buf[off:], .Little, v)
+				off += _CODEC_SER_ROW_VALUE_INT_SIZE
+			}
+		case string:
+			{
+				endian.unchecked_put_u32le(buf[off:], u32(len(v)))
+				off += _CODEC_SER_ROW_VALUE_NAME_LEN_SIZE
+
+				copy(buf[off:], transmute([]u8)v)
+				off += u32(len(v))
+			}
+		}
+	}
 }
 
 serialize :: proc(val: User, buf: []u8, offset: u32) {

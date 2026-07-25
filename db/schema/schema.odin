@@ -47,3 +47,11 @@ get_schema_column_type_from_num :: proc(type: u32) -> Schema_Column_Type {
 		panic("Should have valid column type")
 	}
 }
+
+build_schema_column :: proc(type: Schema_Column_Type, name: string) -> Schema_Column {
+	return Schema_Column{type = type, name_len = u32(len(name)), name = name}
+}
+
+build_schema :: proc(sc_cols: ..Schema_Column) -> Schema {
+	return Schema{column_counts = u32(len(sc_cols)), columns = sc_cols}
+}
