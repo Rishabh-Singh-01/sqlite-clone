@@ -4,11 +4,21 @@ import "./db/engine/"
 import "./db/row"
 import "./db/table"
 import "core:encoding/json"
+import "core:fmt"
 import "core:os"
 import "db/schema"
+import "sql/lexer"
 import "storage/codec"
 
 main :: proc() {
+	str := "SELECT * FROM users"
+	lx := lexer.init_lexer(str)
+	toks := lexer.extract_tokens(&lx)
+	fmt.println(toks)
+
+
+	/////////
+
 	db := engine.init_database()
 	engine.bootstrap(&db)
 
@@ -40,5 +50,5 @@ main :: proc() {
 	table.traverse_index_generic(&tb, &db.pg)
 
 	// --- Lookup Example ---
-	engine.get_by_index(&db, &tb, 929)
+	engine.get_by_index(&db, &tb, 9)
 }

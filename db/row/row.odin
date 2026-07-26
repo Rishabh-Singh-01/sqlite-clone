@@ -28,5 +28,5 @@ add_value :: proc(row: ^Row, val: Row_Value) {
 }
 
 destroy :: proc(row: ^Row) {
-	destroy(row)
+	delete(row.value)
 }
