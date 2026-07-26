@@ -82,12 +82,7 @@ extract_db_version :: proc(p: page.Page) -> u32 {
 
 @(private)
 write_db_version :: proc(p: ^page.Page) {
-	utils.write_u32le(
-		get_db_version_start_offset(),
-		_DB_VERSION_SIZE,
-		common.DB_VERSION,
-		p.data,
-	)
+	utils.write_u32le(get_db_version_start_offset(), _DB_VERSION_SIZE, common.DB_VERSION, p.data)
 }
 
 @(private)
@@ -101,12 +96,7 @@ extract_catalog_heap_root :: proc(p: page.Page) -> u32 {
 
 @(private)
 write_catalog_heap_root :: proc(p: ^page.Page, id: u32) {
-	utils.write_u32le(
-		get_catalog_heap_root_start_offset(),
-		_CATALOG_HEAP_ROOT_ID_SIZE,
-		id,
-		p.data,
-	)
+	utils.write_u32le(get_catalog_heap_root_start_offset(), _CATALOG_HEAP_ROOT_ID_SIZE, id, p.data)
 }
 
 @(private)
@@ -130,11 +120,12 @@ write_catalog_index_root :: proc(p: ^page.Page, id: u32) {
 
 // ----- INIT / LOAD -----
 
-init_db_header :: proc(pg: ^pager.Pager, hm: ^heap.HeapManager) -> DB_Header {
+init_db_header :: proc(pg: ^pager.Pager) -> DB_Header {
 	db_header_page := pager.get_new_page(pg)
 	write_page_header(&db_header_page)
 	write_db_version(&db_header_page)
-	catalog_heap_root := heap.get_new_heap_page(hm, pg)
+	hm := heap.init_heap_manager(pg)
+	catalog_heap_root := heap.get_new_heap_page(&hm, pg)
 	write_catalog_heap_root(&db_header_page, catalog_heap_root.metadata.id)
 	// catalog_index_root := pager.get_new_page(pg)
 	bt := btree.init_btree(pg)

@@ -32,8 +32,7 @@ DB :: struct {
 
 init_database :: proc() -> DB {
 	pg := pager.init()
-	hm := heap.init_heap_manager()
-	db_header := catalog.init_db_header(&pg, &hm)
+	db_header := catalog.init_db_header(&pg)
 
 	return DB{pg = pg, header = db_header}
 }
@@ -96,8 +95,9 @@ open_table :: proc(db: ^DB, name: string) -> table.Table {
 	defer (delete(buf))
 	catalog.read_catalog_row_from_page(&db.pg, rid, catalog_row_len, buf)
 	tb := table.extract_table_from_buf(buf)
-	tb.heap_manager = heap.init_heap_manager()
-	append(&tb.heap_manager.slotted_pages_id, tb.heap_root)
+	tb.heap_manager = heap.init_heap_manager(&db.pg)
+	heap.add_heap_id_to_hm_page(&db.pg, tb.heap_root, &tb.heap_manager)
+	// append(&tb.heap_manager.slotted_pages_id, tb.heap_root)
 	tb.bt = btree.get_btree(&db.pg, tb.index_root)
 	sc_page_id := table.extract_schema_page_id_from_buf(buf)
 	p, _ := pager.get_page_by_id(&db.pg, sc_page_id)
@@ -111,8 +111,9 @@ bootstrap :: proc(db: ^DB) {
 	catalog_tb.id = _CATALOG_TABLE_ID_FIXED
 	catalog_tb.name = _CATALOG_TABLE_NAME_FIXED
 	catalog_tb.heap_root = db_header.catalog_heap_root
-	catalog_tb.heap_manager = heap.init_heap_manager()
-	append(&catalog_tb.heap_manager.slotted_pages_id, catalog_tb.heap_root)
+	catalog_tb.heap_manager = heap.init_heap_manager(&db.pg)
+	heap.add_heap_id_to_hm_page(&db.pg, catalog_tb.heap_root, &catalog_tb.heap_manager)
+	// append(&catalog_tb.heap_manager.slotted_pages_id, catalog_tb.heap_root)
 	catalog_tb.index_root = db_header.catalog_index_root
 	catalog_tb.bt = btree.get_btree(&db.pg, db_header.catalog_index_root)
 	db.catalog = catalog_tb
@@ -132,6 +133,8 @@ debug_pages :: proc(db: ^DB) {
 			heap.debug_page(p)
 		case page.Page_Type.Btree_Internal_Node, page.Page_Type.Btree_Leaf_Node:
 			btree.debug_page(&p)
+		case page.Page_Type.Heap_Manager:
+			heap.debug_hm_page(p)
 		case page.Page_Type.Not_Supported:
 			panic("Debugging Unsupported Page Type")
 		case:
@@ -150,6 +153,14 @@ insert_row :: proc(db: ^DB, t: ^table.Table, r: row.Row) {
 	rid := heap.insert_into_heap_page(&t.heap_manager, &db.pg, buf)
 	val := row.get_value_num(r, 0)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = u32(val), rid = rid}, &db.pg)
+}
+
+get_all :: proc(db: ^DB, t: ^table.Table) {
+	for page_id in t.heap_manager.slotted_pages_id {
+		cur_page, _ := pager.get_page_by_id(&db.pg, page_id)
+		cur_slotted_page := heap.init_slotted_page(cur_page)
+		heap.debug_page(cur_slotted_page)
+	}
 }
 
 get_by_index :: proc(db: ^DB, t: ^table.Table, idx: u32) {

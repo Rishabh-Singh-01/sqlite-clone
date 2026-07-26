@@ -72,13 +72,11 @@ get_by_key :: proc(pg: ^pager.Pager, p: ^page.Page, key: u32) -> common.RID {
 			}
 
 			return common.RID{}
-		case page.Page_Type.Slotted:
-			{}
-		case page.Page_Type.Schema:
-			{}
-		case page.Page_Type.Not_Supported:
-			{}
-		case page.Page_Type.DB_Header:
+		case page.Page_Type.Slotted,
+		     page.Page_Type.Schema,
+		     page.Page_Type.Heap_Manager,
+		     page.Page_Type.Not_Supported,
+		     page.Page_Type.DB_Header:
 			{}
 		}
 	}

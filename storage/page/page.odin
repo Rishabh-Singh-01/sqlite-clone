@@ -10,6 +10,7 @@ Page_Type :: enum {
 	Btree_Internal_Node,
 	Btree_Leaf_Node,
 	Schema,
+	Heap_Manager,
 	DB_Header,
 	Not_Supported,
 }
@@ -43,6 +44,8 @@ get_page_type_num :: proc(type: Page_Type) -> u32 {
 		return 2
 	case Page_Type.Schema:
 		return 3
+	case Page_Type.Heap_Manager:
+		return 4
 	case Page_Type.DB_Header:
 		return 99
 	case Page_Type.Not_Supported:
@@ -63,6 +66,8 @@ get_page_type :: proc(buf: []u8) -> Page_Type {
 		return Page_Type.Btree_Leaf_Node
 	case 3:
 		return Page_Type.Schema
+	case 4:
+		return Page_Type.Heap_Manager
 	case 99:
 		return Page_Type.DB_Header
 	case:
