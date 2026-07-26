@@ -7,6 +7,7 @@ Token_Type :: enum {
 
 	// Symbols
 	STAR,
+	SEMICOLON,
 
 	// Literals
 	STRING,

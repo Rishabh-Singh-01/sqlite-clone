@@ -13,41 +13,53 @@ init_lexer :: proc(str: string) -> Lexer {
 }
 
 @(private)
-is_at_end :: proc(lx: Lexer) -> bool {
-	return lx.idx >= len(lx.str)
-}
-
-@(private)
 peek :: proc(lx: ^Lexer) -> u8 {
 	return lx.str[lx.idx]
 }
 
 @(private)
-next :: proc(lx: ^Lexer) -> u8 {
+advance :: proc(lx: ^Lexer) -> u8 {
 	ch := lx.str[lx.idx]
 	lx.idx += 1
 	return ch
 }
 
 @(private)
-match_char :: proc(lx: ^Lexer, ch: u8) -> bool {
+rewind :: proc(lx: ^Lexer, num: int) {
+	lx.idx -= num
+}
+
+@(private)
+advance_if_matches :: proc(lx: ^Lexer, ch: u8) -> bool {
 	if unicode.to_lower(rune(peek(lx))) == unicode.to_lower(rune(ch)) {
-		next(lx)
+		advance(lx)
 		return true
 	}
 	return false
 }
 
 @(private)
-skip_whitespaces :: proc(lx: ^Lexer) {
-	for !is_at_end(lx^) && match_char(lx, ' ') {
+match_only :: proc(lx: ^Lexer, ch: u8) -> bool {
+	if unicode.to_lower(rune(peek(lx))) == unicode.to_lower(rune(ch)) {
+		return true
 	}
+	return false
 }
 
+@(private)
+is_at_end :: proc(lx: Lexer) -> bool {
+	return lx.idx >= len(lx.str)
+}
 
 @(private)
-rewind_lexeme :: proc(lx: ^Lexer, num: int) {
-	lx.idx -= num
+is_symbol :: proc(lx: ^Lexer) -> bool {
+	return match_only(lx, '*') || match_only(lx, ';')
+}
+
+@(private)
+skip_whitespaces :: proc(lx: ^Lexer) {
+	for !is_at_end(lx^) && advance_if_matches(lx, ' ') {
+	}
 }
 
 @(private)
@@ -57,23 +69,23 @@ match_keyword :: proc(lx: ^Lexer, keyword: string) -> bool {
 	end_len := len(keyword)
 	for temp_idx < end_len {
 		if is_at_end(lx^) {
-			rewind_lexeme(lx, temp_idx)
+			rewind(lx, temp_idx)
 			return false
 		}
 
-		if match_char(lx, keyword[temp_idx]) {
+		if advance_if_matches(lx, keyword[temp_idx]) {
 			temp_idx += 1
 		} else {
-			rewind_lexeme(lx, temp_idx)
+			rewind(lx, temp_idx)
 			return false
 		}
 	}
 
-	if is_at_end(lx^) || match_char(lx, ' ') {
+	if is_at_end(lx^) || advance_if_matches(lx, ' ') {
 		return true
 	}
 
-	rewind_lexeme(lx, temp_idx)
+	rewind(lx, temp_idx)
 	return false
 }
 
@@ -82,8 +94,8 @@ extract_literal :: proc(lx: ^Lexer) -> string {
 	temp_idx := 0
 	buf := [dynamic]u8{}
 
-	for !(is_at_end(lx^) || match_char(lx, ' ')) {
-		ch := next(lx)
+	for !is_at_end(lx^) && !advance_if_matches(lx, ' ') && !match_only(lx, ';') {
+		ch := advance(lx)
 		append(&buf, ch)
 	}
 
@@ -100,8 +112,11 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	}
 
 	// Identifying Symbol token
-	if match_char(lx, '*') {
+	if advance_if_matches(lx, '*') {
 		return token.build_token(token.Token_Type.STAR, "*")
+	}
+	if advance_if_matches(lx, ';') {
+		return token.build_token(token.Token_Type.SEMICOLON, ";")
 	}
 
 	// Identifying Keyword token
@@ -126,6 +141,7 @@ extract_tokens :: proc(lx: ^Lexer) -> [dynamic]token.Token {
 		append(&toks, tok)
 		tok = extract_token(lx)
 	}
+	append(&toks, tok)
 
 	return toks
 }

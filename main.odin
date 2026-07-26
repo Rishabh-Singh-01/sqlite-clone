@@ -8,13 +8,16 @@ import "core:fmt"
 import "core:os"
 import "db/schema"
 import "sql/lexer"
+import "sql/parser"
 import "storage/codec"
 
 main :: proc() {
-	str := "SELECT * FROM users"
+	str := "SELECT * FROM users;"
 	lx := lexer.init_lexer(str)
 	toks := lexer.extract_tokens(&lx)
 	fmt.println(toks)
+	pr := parser.build_parser(toks)
+	fmt.println(parser.build_ast(&pr))
 
 
 	/////////
