@@ -16,13 +16,10 @@ main :: proc() {
 	db := engine.init_database()
 	engine.bootstrap(&db)
 
-	sc_id := schema.build_schema_column(schema.Schema_Column_Type.Int, "id")
-	sc_name := schema.build_schema_column(schema.Schema_Column_Type.Text, "name")
-	sc := schema.build_schema(sc_id, sc_name)
-
-	engine.debug_pages(&db)
-	engine.create_table(&db, "user", sc)
-	fmt.println(1)
+	executor.execute(&db, `CREATE TABLE user (
+	   id INT,
+	   name TEXT
+	 );`)
 	tb := engine.open_table(&db, "user")
 
 	// --- Load Mock JSON Data ---
@@ -32,7 +29,7 @@ main :: proc() {
 
 	// --- Bulk Insert 1000 Users ---
 	for user in users {
-		user_row := row.init_row(sc)
+		user_row := row.init_row(tb.sc)
 		row.add_value(&user_row, row.Row_Value(i32(user.id)))
 		row.add_value(&user_row, row.Row_Value(user.name))
 

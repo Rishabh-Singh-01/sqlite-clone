@@ -11,6 +11,7 @@ SCHEMA_COL_NAME_LEN_SIZE :: 4
 Schema_Column_Type :: enum {
 	Text,
 	Int,
+	Invalid,
 }
 
 // Schema_Column describes a single column in a table schema.
@@ -32,6 +33,8 @@ get_schema_column_type_num :: proc(type: Schema_Column_Type) -> u32 {
 		return 0
 	case Schema_Column_Type.Text:
 		return 1
+	case Schema_Column_Type.Invalid:
+		return 998
 	case:
 		return 999
 	}
@@ -50,6 +53,10 @@ get_schema_column_type_from_num :: proc(type: u32) -> Schema_Column_Type {
 
 build_schema_column :: proc(type: Schema_Column_Type, name: string) -> Schema_Column {
 	return Schema_Column{type = type, name_len = u32(len(name)), name = name}
+}
+
+build_schema_full :: proc(sc_cols: []Schema_Column) -> Schema {
+	return Schema{column_counts = u32(len(sc_cols)), columns = sc_cols}
 }
 
 build_schema :: proc(sc_cols: ..Schema_Column) -> Schema {

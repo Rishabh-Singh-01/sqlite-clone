@@ -16,6 +16,12 @@ next_token :: proc(pr: ^Parser) -> token.Token {
 }
 
 @(private)
+peek_token :: proc(pr: ^Parser) -> token.Token {
+	tok := pr.toks[pr.idx]
+	return tok
+}
+
+@(private)
 rewind :: proc(pr: ^Parser) {
 	pr.idx -= 1
 }
@@ -26,6 +32,7 @@ build_parser :: proc(toks: [dynamic]token.Token) -> Parser {
 
 AST :: union {
 	Select_Statement,
+	Create_Statement,
 }
 
 @(private)

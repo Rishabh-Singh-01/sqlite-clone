@@ -4,10 +4,17 @@ Token_Type :: enum {
 	// Keyword
 	SELECT,
 	FROM,
+	CREATE,
+	TABLE,
+	TEXT,
+	INT,
 
 	// Symbols
 	STAR,
+	COMMA,
 	SEMICOLON,
+	LEFT_PAREN,
+	RIGHT_PAREN,
 
 	// Literals
 	STRING,

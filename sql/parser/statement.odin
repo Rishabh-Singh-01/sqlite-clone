@@ -4,6 +4,7 @@ import "../token/"
 
 Statement_Type :: enum {
 	SELECT,
+	CREATE,
 	INVALID,
 }
 
@@ -12,6 +13,9 @@ get_statement_type :: proc(pr: ^Parser) -> Statement_Type {
 	tok := next_token(pr)
 	if tok.type == token.Token_Type.SELECT {
 		return Statement_Type.SELECT
+	}
+	if tok.type == token.Token_Type.CREATE {
+		return Statement_Type.CREATE
 	}
 	return Statement_Type.INVALID
 }
@@ -24,6 +28,12 @@ init_statement :: proc(st_type: Statement_Type, ast: ^AST) {
 			ast^ = Select_Statement {
 				type = Statement_Type.SELECT,
 				proj = [dynamic]string{},
+			}
+		}
+	case Statement_Type.CREATE:
+		{
+			ast^ = Create_Statement {
+				type = Statement_Type.CREATE,
 			}
 		}
 	case Statement_Type.INVALID:
@@ -50,14 +60,22 @@ expect_eof :: proc(pr: ^Parser) {
 	assert(tok.type == token.Token_Type.EOF, "Expect FROM here")
 }
 
+@(private)
 expect_semicolon :: proc(pr: ^Parser) {
 	tok := next_token(pr)
 	assert(tok.type == token.Token_Type.SEMICOLON, "Expect SEMICOLON here")
 }
 
 @(private)
+expect_comma :: proc(pr: ^Parser) {
+	tok := next_token(pr)
+	assert(tok.type == token.Token_Type.COMMA, "Expect COMMA here")
+}
+
+@(private)
 add_table :: proc {
 	add_table_from_select_st,
+	add_table_from_create_st,
 }
 
 @(private)
@@ -67,6 +85,20 @@ build_statement :: proc(pr: ^Parser, ast: ^AST) {
 		expect_from(pr)
 		add_table(pr, s)
 		expect_semicolon(pr)
+		expect_eof(pr)
 	}
-	expect_eof(pr)
+	if s, ok := &ast^.(Create_Statement); ok {
+		expect_table(pr)
+		add_table(pr, s)
+		expect_left_paren(pr)
+		for !check_right_paren(pr) {
+			add_table_columns_from_create_st(pr, s)
+			if !check_right_paren(pr) {
+				expect_comma(pr)
+			}
+		}
+		expect_right_paren(pr)
+		expect_semicolon(pr)
+		expect_eof(pr)
+	}
 }

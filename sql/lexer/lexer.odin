@@ -58,7 +58,10 @@ is_symbol :: proc(lx: ^Lexer) -> bool {
 
 @(private)
 skip_whitespaces :: proc(lx: ^Lexer) {
-	for !is_at_end(lx^) && advance_if_matches(lx, ' ') {
+	for !is_at_end(lx^) &&
+	    (advance_if_matches(lx, ' ') ||
+			    advance_if_matches(lx, '\n') ||
+			    advance_if_matches(lx, '\t')) {
 	}
 }
 
@@ -94,7 +97,11 @@ extract_literal :: proc(lx: ^Lexer) -> string {
 	temp_idx := 0
 	buf := [dynamic]u8{}
 
-	for !is_at_end(lx^) && !advance_if_matches(lx, ' ') && !match_only(lx, ';') {
+	for !is_at_end(lx^) &&
+	    !advance_if_matches(lx, ' ') &&
+	    !match_only(lx, ';') &&
+	    !match_only(lx, ',') &&
+	    !match_only(lx, '\n') {
 		ch := advance(lx)
 		append(&buf, ch)
 	}
@@ -115,8 +122,17 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	if advance_if_matches(lx, '*') {
 		return token.build_token(token.Token_Type.STAR, "*")
 	}
+	if advance_if_matches(lx, ',') {
+		return token.build_token(token.Token_Type.COMMA, ",")
+	}
 	if advance_if_matches(lx, ';') {
 		return token.build_token(token.Token_Type.SEMICOLON, ";")
+	}
+	if advance_if_matches(lx, '(') {
+		return token.build_token(token.Token_Type.LEFT_PAREN, "(")
+	}
+	if advance_if_matches(lx, ')') {
+		return token.build_token(token.Token_Type.RIGHT_PAREN, ")")
 	}
 
 	// Identifying Keyword token
@@ -125,6 +141,18 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	}
 	if match_keyword(lx, "FROM") {
 		return token.build_token(token.Token_Type.FROM, "FROM")
+	}
+	if match_keyword(lx, "CREATE") {
+		return token.build_token(token.Token_Type.CREATE, "CREATE")
+	}
+	if match_keyword(lx, "TABLE") {
+		return token.build_token(token.Token_Type.TABLE, "TABLE")
+	}
+	if match_keyword(lx, "TEXT") {
+		return token.build_token(token.Token_Type.TEXT, "TEXT")
+	}
+	if match_keyword(lx, "INT") {
+		return token.build_token(token.Token_Type.INT, "INT")
 	}
 
 	// Identifying Literal token
