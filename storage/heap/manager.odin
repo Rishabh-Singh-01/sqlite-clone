@@ -16,6 +16,11 @@ HeapManager :: struct {
 	slotted_pages_id: [dynamic]u32,
 }
 
+build_heap_manager :: proc(pg: ^pager.Pager, p_id: u32) -> HeapManager {
+	p, _ := pager.get_page_by_id(pg, p_id)
+	return HeapManager{hm_page = p}
+}
+
 init_heap_manager :: proc(pg: ^pager.Pager) -> HeapManager {
 	p := get_new_hm_page(pg)
 	return HeapManager{hm_page = p}

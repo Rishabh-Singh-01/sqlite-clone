@@ -8,8 +8,7 @@ import "core:fmt"
 @(private)
 execute_select_statement :: proc(db: ^engine.DB, st: parser.Select_Statement) {
 	tb := engine.open_table(db, "user")
-	fmt.println(tb)
-	// engine.get_all(db, &tb)
+	engine.get_all(db, &tb)
 }
 
 execute :: proc(db: ^engine.DB, str: string) {

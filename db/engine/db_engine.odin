@@ -57,6 +57,7 @@ write_catalog_row_into_heap_page :: proc(
 	heap_root: u32,
 	index_root: u32,
 	schema_page: page.Page,
+	hm_page: u32,
 ) -> common.RID {
 	catalog_row := catalog.init_catalog_row(
 		t_id,
@@ -64,6 +65,7 @@ write_catalog_row_into_heap_page :: proc(
 		heap_root,
 		index_root,
 		schema_page.metadata.id,
+		hm_page,
 	)
 	catalog_row_len := catalog.get_catalog_row_len(catalog_row)
 	buf := make([]u8, catalog_row_len)
@@ -76,6 +78,7 @@ create_table :: proc(db: ^DB, name: string, sc: schema.Schema) {
 	val_heap_page := heap.get_new_heap_page(&db.catalog.heap_manager, &db.pg)
 	val_bt := btree.init_btree(&db.pg)
 	schema_page := write_schema_to_new_page(db, sc)
+	heap_manager := heap.init_heap_manager(&db.pg)
 	cr_rid := write_catalog_row_into_heap_page(
 		db,
 		0,
@@ -83,6 +86,7 @@ create_table :: proc(db: ^DB, name: string, sc: schema.Schema) {
 		val_heap_page.metadata.id,
 		val_bt.root.metadata.id,
 		schema_page,
+		heap_manager.hm_page.metadata.id,
 	)
 	btree.insert_into_btree(&db.catalog.bt, common.Key_RID_Pair{key = 0, rid = cr_rid}, &db.pg)
 }
@@ -94,9 +98,9 @@ open_table :: proc(db: ^DB, name: string) -> table.Table {
 	buf := make([]u8, catalog_row_len)
 	defer (delete(buf))
 	catalog.read_catalog_row_from_page(&db.pg, rid, catalog_row_len, buf)
-	tb := table.extract_table_from_buf(buf)
-	tb.heap_manager = heap.init_heap_manager(&db.pg)
-	heap.add_heap_id_to_hm_page(&db.pg, tb.heap_root, &tb.heap_manager)
+	tb := table.extract_table_from_buf(&db.pg, buf)
+	heap.load_heap_pages_from_hm_page(&db.pg, &tb.heap_manager)
+	// heap.add_heap_id_to_hm_page(&db.pg, tb.heap_root, &tb.heap_manager)
 	// append(&tb.heap_manager.slotted_pages_id, tb.heap_root)
 	tb.bt = btree.get_btree(&db.pg, tb.index_root)
 	sc_page_id := table.extract_schema_page_id_from_buf(buf)

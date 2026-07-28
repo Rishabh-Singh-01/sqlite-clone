@@ -32,6 +32,9 @@ _CATALOG_ROW_INDEX_ROOT_SIZE :: 4
 @(private)
 _CATALOG_ROW_SCHEMA_ROOT_SIZE :: 4
 
+@(private)
+_CATALOG_ROW_HM_PAGE_SIZE :: 4
+
 // ----- CATALOG METHODS -----
 
 // Catalog_Row represents one row in the internal catalog table (one entry per user table).
@@ -42,6 +45,7 @@ Catalog_Row :: struct {
 	heap_root:      u32,
 	index_root:     u32,
 	schema_page:    u32,
+	hm_page:        u32,
 }
 
 init_catalog_row :: proc(
@@ -50,6 +54,7 @@ init_catalog_row :: proc(
 	heap_root: u32,
 	index_root: u32,
 	schema_page: u32,
+	hm_page: u32,
 ) -> Catalog_Row {
 	return Catalog_Row {
 		table_id = id,
@@ -58,6 +63,7 @@ init_catalog_row :: proc(
 		heap_root = heap_root,
 		index_root = index_root,
 		schema_page = schema_page,
+		hm_page = hm_page,
 	}
 }
 
@@ -93,6 +99,7 @@ get_catalog_row_len_via_cr :: proc(cr: Catalog_Row) -> u32 {
 		cr.table_name_len +
 		_CATALOG_ROW_HEAP_ROOT_SIZE +
 		_CATALOG_ROW_INDEX_ROOT_SIZE +
+		_CATALOG_ROW_HM_PAGE_SIZE +
 		_CATALOG_ROW_SCHEMA_ROOT_SIZE \
 	)
 }
@@ -105,6 +112,7 @@ get_catalog_row_len_from_name_len :: proc(name_len: u32) -> u32 {
 		name_len +
 		_CATALOG_ROW_HEAP_ROOT_SIZE +
 		_CATALOG_ROW_INDEX_ROOT_SIZE +
+		_CATALOG_ROW_HM_PAGE_SIZE +
 		_CATALOG_ROW_SCHEMA_ROOT_SIZE \
 	)
 }
@@ -135,6 +143,10 @@ write_catalog_row_to_buf :: proc(cr: Catalog_Row, buf: []u8) {
 	offset += _CATALOG_ROW_INDEX_ROOT_SIZE
 
 	// [16+name_len..20+name_len] schema_page
+	utils.write_u32le(offset, _CATALOG_ROW_HM_PAGE_SIZE, cr.hm_page, buf)
+	offset += _CATALOG_ROW_HM_PAGE_SIZE
+
+	// [20+name_len..24+name_len] schema_page
 	utils.write_u32le(offset, _CATALOG_ROW_SCHEMA_ROOT_SIZE, cr.schema_page, buf)
 	offset += _CATALOG_ROW_SCHEMA_ROOT_SIZE
 }

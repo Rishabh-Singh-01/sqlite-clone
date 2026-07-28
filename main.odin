@@ -4,6 +4,7 @@ package main
 import "./db/engine/"
 import "./db/row"
 import "./db/table"
+import "./storage/heap"
 import "core:encoding/json"
 import "core:fmt"
 import "core:os"
@@ -21,6 +22,7 @@ main :: proc() {
 
 	engine.debug_pages(&db)
 	engine.create_table(&db, "user", sc)
+	fmt.println(1)
 	tb := engine.open_table(&db, "user")
 
 	// --- Load Mock JSON Data ---
@@ -40,8 +42,8 @@ main :: proc() {
 	}
 
 	// --- Scan & Traverse ---
-	table.scan_generic(tb.heap_manager, &db.pg, &tb)
-	table.traverse_index_generic(&tb, &db.pg)
+	// table.scan_generic(tb.heap_manager, &db.pg, &tb)
+	// table.traverse_index_generic(&tb, &db.pg)
 
 	/////////
 	executor.execute(&db, "Select * from users;")

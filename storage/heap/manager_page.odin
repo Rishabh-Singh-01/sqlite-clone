@@ -21,6 +21,11 @@ write_hm_page_pages_count_header :: proc(count: u32, buf: []u8) {
 	utils.write_u32le(off, HM_PAGE_PAGES_COUNT_LEN_SIZE, count, buf)
 }
 
+read_hm_page_pages_count_header :: proc(buf: []u8) -> u32 {
+	off := u32(common.PAGE_TYPE_SIZE)
+	return utils.read_u32le(buf, off, HM_PAGE_PAGES_COUNT_LEN_SIZE)
+}
+
 @(private)
 get_total_size_hm_page :: proc(count: u32) -> u32 {
 	return get_hm_page_header_size() + count * HM_PAGE_PAGE_ID_SIZE
@@ -52,6 +57,26 @@ flush_heap_pages_in_hm_page :: proc(pg: ^pager.Pager, hm: ^HeapManager) {
 add_heap_id_to_hm_page :: proc(pg: ^pager.Pager, p_id: u32, hm: ^HeapManager) {
 	append(&hm.slotted_pages_id, p_id)
 	flush_heap_pages_in_hm_page(pg, hm)
+}
+
+load_heap_id_to_hm_page :: proc(pg: ^pager.Pager, p_id: u32, hm: ^HeapManager) {
+	append(&hm.slotted_pages_id, p_id)
+}
+
+load_heap_pages_from_hm_page :: proc(pg: ^pager.Pager, hm: ^HeapManager) {
+	count := read_hm_page_pages_count_header(hm.hm_page.data)
+
+	off := get_hm_page_header_size()
+	// NOTE: skipping the first one as its heap root and hence already loaded
+	idx := u32(1)
+	off += HM_PAGE_PAGE_ID_SIZE
+	for idx < count {
+
+		p_id := utils.read_u32le(hm.hm_page.data, off, HM_PAGE_PAGES_COUNT_LEN_SIZE)
+		append(&hm.slotted_pages_id, p_id)
+		idx += 1
+		off += HM_PAGE_PAGE_ID_SIZE
+	}
 }
 
 debug_hm_page :: proc(p: page.Page) {
