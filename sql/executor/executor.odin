@@ -1,10 +1,12 @@
 package executor
 
 import "../../db/engine/"
+import "../../db/row"
 import "../../db/schema/"
 import "../../sql/lexer/"
 import "../../sql/parser/"
 import "core:fmt"
+import "core:strconv"
 
 @(private)
 map_parser_data_type_to_schema_col_type :: proc(
@@ -40,6 +42,34 @@ execute_create_statement :: proc(db: ^engine.DB, st: parser.Create_Statement) {
 	engine.create_table(db, st.table, schema)
 }
 
+@(private)
+execute_insert_statement :: proc(db: ^engine.DB, st: parser.Insert_Statement) {
+	tb := engine.open_table(db, st.table)
+	user_row := row.init_row(tb.sc)
+	defer {
+		row.destroy(&user_row)
+	}
+	for tb_col in tb.sc.columns {
+		for st_col, i in st.columns {
+			if st_col == tb_col.name {
+				if tb_col.type == schema.Schema_Column_Type.Int {
+					val, ok := strconv.parse_uint(st.values[i])
+					if !ok {
+						panic("Should be an int instead of str")
+					}
+					row.add_value(&user_row, row.Row_Value(i32(val)))
+				} else if tb_col.type == schema.Schema_Column_Type.Text {
+					row.add_value(&user_row, row.Row_Value(st.values[i]))
+				} else {
+					panic("Should be of valid type data")
+				}
+				break
+			}
+		}
+	}
+	engine.insert_row(db, &tb, user_row)
+}
+
 execute :: proc(db: ^engine.DB, str: string) {
 	lx := lexer.init_lexer(str)
 	toks := lexer.extract_tokens(&lx)
@@ -54,6 +84,10 @@ execute :: proc(db: ^engine.DB, str: string) {
 	case parser.Create_Statement:
 		{
 			execute_create_statement(db, v)
+		}
+	case parser.Insert_Statement:
+		{
+			execute_insert_statement(db, v)
 		}
 	}
 }

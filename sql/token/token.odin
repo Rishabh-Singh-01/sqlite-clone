@@ -8,6 +8,9 @@ Token_Type :: enum {
 	TABLE,
 	TEXT,
 	INT,
+	INSERT,
+	INTO,
+	VALUES,
 
 	// Symbols
 	STAR,
@@ -15,6 +18,7 @@ Token_Type :: enum {
 	SEMICOLON,
 	LEFT_PAREN,
 	RIGHT_PAREN,
+	SINGLE_QUOTE,
 
 	// Literals
 	STRING,

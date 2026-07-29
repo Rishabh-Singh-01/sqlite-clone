@@ -101,6 +101,8 @@ extract_literal :: proc(lx: ^Lexer) -> string {
 	    !advance_if_matches(lx, ' ') &&
 	    !match_only(lx, ';') &&
 	    !match_only(lx, ',') &&
+	    !match_only(lx, '\'') &&
+	    !match_only(lx, ')') &&
 	    !match_only(lx, '\n') {
 		ch := advance(lx)
 		append(&buf, ch)
@@ -134,6 +136,9 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	if advance_if_matches(lx, ')') {
 		return token.build_token(token.Token_Type.RIGHT_PAREN, ")")
 	}
+	if advance_if_matches(lx, '\'') {
+		return token.build_token(token.Token_Type.SINGLE_QUOTE, "'")
+	}
 
 	// Identifying Keyword token
 	if match_keyword(lx, "SELECT") {
@@ -153,6 +158,15 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	}
 	if match_keyword(lx, "INT") {
 		return token.build_token(token.Token_Type.INT, "INT")
+	}
+	if match_keyword(lx, "INSERT") {
+		return token.build_token(token.Token_Type.INSERT, "INSERT")
+	}
+	if match_keyword(lx, "INTO") {
+		return token.build_token(token.Token_Type.INTO, "INTO")
+	}
+	if match_keyword(lx, "VALUES") {
+		return token.build_token(token.Token_Type.VALUES, "VALUES")
 	}
 
 	// Identifying Literal token

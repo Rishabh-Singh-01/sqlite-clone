@@ -5,6 +5,7 @@ import "../token/"
 Statement_Type :: enum {
 	SELECT,
 	CREATE,
+	INSERT,
 	INVALID,
 }
 
@@ -16,6 +17,9 @@ get_statement_type :: proc(pr: ^Parser) -> Statement_Type {
 	}
 	if tok.type == token.Token_Type.CREATE {
 		return Statement_Type.CREATE
+	}
+	if tok.type == token.Token_Type.INSERT {
+		return Statement_Type.INSERT
 	}
 	return Statement_Type.INVALID
 }
@@ -34,6 +38,12 @@ init_statement :: proc(st_type: Statement_Type, ast: ^AST) {
 		{
 			ast^ = Create_Statement {
 				type = Statement_Type.CREATE,
+			}
+		}
+	case Statement_Type.INSERT:
+		{
+			ast^ = Insert_Statement {
+				type = Statement_Type.INSERT,
 			}
 		}
 	case Statement_Type.INVALID:
@@ -76,6 +86,7 @@ expect_comma :: proc(pr: ^Parser) {
 add_table :: proc {
 	add_table_from_select_st,
 	add_table_from_create_st,
+	add_table_from_insert_st,
 }
 
 @(private)
@@ -101,4 +112,41 @@ build_statement :: proc(pr: ^Parser, ast: ^AST) {
 		expect_semicolon(pr)
 		expect_eof(pr)
 	}
+	if s, ok := &ast^.(Insert_Statement); ok {
+		expect_into(pr)
+		add_table(pr, s)
+		expect_left_paren(pr)
+		for !check_right_paren(pr) {
+			add_table_columns_from_insert_st(pr, s)
+			if !check_right_paren(pr) {
+				expect_comma(pr)
+			}
+		}
+		expect_right_paren(pr)
+		expect_values(pr)
+		expect_left_paren(pr)
+		for !check_right_paren(pr) {
+			add_values_from_insert_st(pr, s)
+			if !check_right_paren(pr) {
+				expect_comma(pr)
+			}
+		}
+		expect_right_paren(pr)
+		expect_semicolon(pr)
+		expect_eof(pr)
+	}
+}
+
+@(private)
+add_table_columns_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
+	tok := next_token(pr)
+	assert(tok.type == token.Token_Type.STRING, "Expect Table Col in insert here")
+	append(&st.columns, tok.lexeme)
+}
+
+@(private)
+add_values_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
+	tok := next_token(pr)
+	assert(tok.type == token.Token_Type.STRING, "Expect Value in insert here")
+	append(&st.values, tok.lexeme)
 }

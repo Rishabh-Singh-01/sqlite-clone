@@ -29,13 +29,10 @@ main :: proc() {
 
 	// --- Bulk Insert 1000 Users ---
 	for user in users {
-		user_row := row.init_row(tb.sc)
-		row.add_value(&user_row, row.Row_Value(i32(user.id)))
-		row.add_value(&user_row, row.Row_Value(user.name))
-
-		engine.insert_row(&db, &tb, user_row)
-
-		row.destroy(&user_row)
+		executor.execute(
+			&db,
+			fmt.tprintf("INSERT INTO user (id, name) VALUES (%d, %s);", user.id, user.name),
+		)
 	}
 
 	// --- Scan & Traverse ---

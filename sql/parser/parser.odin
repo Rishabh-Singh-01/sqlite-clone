@@ -33,6 +33,7 @@ build_parser :: proc(toks: [dynamic]token.Token) -> Parser {
 AST :: union {
 	Select_Statement,
 	Create_Statement,
+	Insert_Statement,
 }
 
 @(private)
