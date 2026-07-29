@@ -124,14 +124,21 @@ build_statement :: proc(pr: ^Parser, ast: ^AST) {
 		}
 		expect_right_paren(pr)
 		expect_values(pr)
-		expect_left_paren(pr)
-		for !check_right_paren(pr) {
-			add_values_from_insert_st(pr, s)
-			if !check_right_paren(pr) {
+		for !check_semicolon(pr) {
+			val := [dynamic]string{}
+			expect_left_paren(pr)
+			for !check_right_paren(pr) {
+				append(&val, get_values_from_insert_st(pr, s))
+				if !check_right_paren(pr) {
+					expect_comma(pr)
+				}
+			}
+			expect_right_paren(pr)
+			if !check_semicolon(pr) {
 				expect_comma(pr)
 			}
+			append(&s.values, val)
 		}
-		expect_right_paren(pr)
 		expect_semicolon(pr)
 		expect_eof(pr)
 	}
@@ -145,8 +152,8 @@ add_table_columns_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
 }
 
 @(private)
-add_values_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
+get_values_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) -> string {
 	tok := next_token(pr)
 	assert(tok.type == token.Token_Type.STRING, "Expect Value in insert here")
-	append(&st.values, tok.lexeme)
+	return tok.lexeme
 }

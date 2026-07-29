@@ -6,7 +6,7 @@ Insert_Statement :: struct {
 	type:    Statement_Type,
 	table:   string,
 	columns: [dynamic]string,
-	values:  [dynamic]string,
+	values:  [dynamic][dynamic]string,
 }
 
 

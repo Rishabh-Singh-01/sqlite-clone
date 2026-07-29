@@ -50,6 +50,12 @@ check_right_paren :: proc(pr: ^Parser) -> bool {
 }
 
 @(private)
+check_semicolon :: proc(pr: ^Parser) -> bool {
+	tok := peek_token(pr)
+	return tok.type == token.Token_Type.SEMICOLON
+}
+
+@(private)
 expect_right_paren :: proc(pr: ^Parser) {
 	tok := next_token(pr)
 	assert(tok.type == token.Token_Type.RIGHT_PAREN, "Expect RIGHT_PAREN here")
