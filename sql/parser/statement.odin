@@ -1,6 +1,10 @@
 package parser
 
+import "../../utils/"
+import "../expression/"
 import "../token/"
+import "core:fmt"
+import "core:strconv"
 
 Statement_Type :: enum {
 	SELECT,
@@ -65,6 +69,12 @@ expect_from :: proc(pr: ^Parser) {
 }
 
 @(private)
+expect_where :: proc(pr: ^Parser) {
+	tok := next_token(pr)
+	assert(tok.type == token.Token_Type.WHERE, "Expect WHERE here")
+}
+
+@(private)
 expect_eof :: proc(pr: ^Parser) {
 	tok := next_token(pr)
 	assert(tok.type == token.Token_Type.EOF, "Expect FROM here")
@@ -90,13 +100,53 @@ add_table :: proc {
 }
 
 @(private)
+check_expression_exists :: proc(pr: ^Parser) -> bool {
+	tok := peek_token(pr)
+	return tok.type == token.Token_Type.WHERE
+}
+
+@(private)
+build_binary_expression :: proc(pr: ^Parser, ast: ^AST) -> expression.Binary_Expression {
+	left_exp := build_expression(pr, ast)
+
+	tok := next_token(pr)
+	op := expression.get_operator(tok)
+
+	right_exp := build_expression(pr, ast)
+
+	exp := expression.build_binary_expression(left_exp, op, right_exp)
+	return exp
+}
+
+@(private)
+build_expression :: proc(pr: ^Parser, ast: ^AST) -> expression.Expression {
+	tok := peek_token(pr)
+	if tok.type == token.Token_Type.STRING {
+		tok = next_token(pr)
+		exp := expression.build_literal_expression(tok.lexeme)
+		return expression.Expression(exp)
+	}
+	if tok.type == token.Token_Type.NUM {
+		tok = next_token(pr)
+		n, _ := strconv.parse_int(tok.lexeme)
+		exp := expression.build_literal_expression(n)
+		return expression.Expression(exp)
+	}
+	if tok.type == token.Token_Type.IDENTIFIER {
+		tok = next_token(pr)
+		exp := expression.build_column_expression(tok.lexeme)
+		return expression.Expression(exp)
+	}
+
+	panic("TODO: Should not reach here in binary expression")
+}
+
+@(private)
 build_statement :: proc(pr: ^Parser, ast: ^AST) {
 	if s, ok := &ast^.(Select_Statement); ok {
 		add_projections(pr, s)
 		expect_from(pr)
 		add_table(pr, s)
-		expect_semicolon(pr)
-		expect_eof(pr)
 	}
 	if s, ok := &ast^.(Create_Statement); ok {
 		expect_table(pr)
@@ -109,8 +159,6 @@ build_statement :: proc(pr: ^Parser, ast: ^AST) {
 			}
 		}
 		expect_right_paren(pr)
-		expect_semicolon(pr)
-		expect_eof(pr)
 	}
 	if s, ok := &ast^.(Insert_Statement); ok {
 		expect_into(pr)
@@ -139,21 +187,28 @@ build_statement :: proc(pr: ^Parser, ast: ^AST) {
 			}
 			append(&s.values, val)
 		}
-		expect_semicolon(pr)
-		expect_eof(pr)
 	}
 }
 
 @(private)
 add_table_columns_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
 	tok := next_token(pr)
-	assert(tok.type == token.Token_Type.STRING, "Expect Table Col in insert here")
+	assert(tok.type == token.Token_Type.IDENTIFIER, "Expect Table Col in insert here")
 	append(&st.columns, tok.lexeme)
 }
 
 @(private)
 get_values_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) -> string {
 	tok := next_token(pr)
-	assert(tok.type == token.Token_Type.STRING, "Expect Value in insert here")
+	assert(
+		tok.type == token.Token_Type.STRING || tok.type == token.Token_Type.NUM,
+		"Expect Value in insert here",
+	)
 	return tok.lexeme
+}
+
+@(private)
+assert_valid_end :: proc(pr: ^Parser) {
+	expect_semicolon(pr)
+	expect_eof(pr)
 }

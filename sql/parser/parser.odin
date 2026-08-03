@@ -46,6 +46,11 @@ build_ast :: proc(pr: ^Parser) -> AST {
 	ast := init_ast()
 	init_statement(st_type, &ast)
 	build_statement(pr, &ast)
+	if s, ok := &ast.(Select_Statement); ok && check_expression_exists(pr) {
+		expect_where(pr)
+		s.expr = build_binary_expression(pr, &ast)
+	}
+	assert_valid_end(pr)
 
 	return ast
 }

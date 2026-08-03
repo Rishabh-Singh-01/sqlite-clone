@@ -1,11 +1,13 @@
 package parser
 
+import "../expression/"
 import "../token/"
 
 Select_Statement :: struct {
 	type:  Statement_Type,
 	proj:  [dynamic]string,
 	table: string,
+	expr:  expression.Binary_Expression,
 }
 
 @(private)
@@ -25,7 +27,7 @@ add_proj_from_select_st :: proc(pr: ^Parser, st: ^Select_Statement) {
 @(private)
 add_table_from_select_st :: proc(pr: ^Parser, st: ^Select_Statement) {
 	tok := next_token(pr)
-	if tok.type != token.Token_Type.STRING {
+	if tok.type != token.Token_Type.IDENTIFIER {
 		panic("Invalid Syntax; Got other instead of table in SELECT")
 	}
 	st.table = tok.lexeme

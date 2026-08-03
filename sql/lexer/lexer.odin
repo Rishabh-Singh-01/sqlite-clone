@@ -67,8 +67,10 @@ skip_whitespaces :: proc(lx: ^Lexer) {
 
 @(private)
 // TODO: Inefficient for Similar types of words, make it better
+// currently we match the keyword and then pull identifier, should be inverted
 match_keyword :: proc(lx: ^Lexer, keyword: string) -> bool {
 	temp_idx := 0
+
 	end_len := len(keyword)
 	for temp_idx < end_len {
 		if is_at_end(lx^) {
@@ -84,12 +86,68 @@ match_keyword :: proc(lx: ^Lexer, keyword: string) -> bool {
 		}
 	}
 
-	if is_at_end(lx^) || advance_if_matches(lx, ' ') {
+	if is_at_end(lx^) ||
+	   advance_if_matches(lx, ' ') ||
+	   match_only(lx, ',') ||
+	   match_only(lx, ')') ||
+	   advance_if_matches(lx, '\n') {
 		return true
 	}
 
 	rewind(lx, temp_idx)
 	return false
+}
+
+@(private)
+is_digit :: proc(lx: ^Lexer) -> bool {
+	val := peek(lx)
+	if val >= '0' && val <= '9' {
+		return true
+	}
+	return false
+}
+
+@(private)
+is_string :: proc(lx: ^Lexer) -> bool {
+	val := peek(lx)
+	if val == '\'' {
+		return true
+	}
+	return false
+}
+
+@(private)
+extract_string :: proc(lx: ^Lexer) -> string {
+	assert(advance_if_matches(lx, '\'') == true, "String should start with single qoute")
+
+	temp_idx := 0
+	buf := [dynamic]u8{}
+
+	for !is_at_end(lx^) && !advance_if_matches(lx, '\'') {
+		ch := advance(lx)
+		append(&buf, ch)
+	}
+
+	return string(buf[:])
+}
+
+@(private)
+extract_digit :: proc(lx: ^Lexer) -> string {
+	temp_idx := 0
+	buf := [dynamic]u8{}
+
+	for !is_at_end(lx^) &&
+	    !match_only(lx, ' ') &&
+	    !match_only(lx, ';') &&
+	    !match_only(lx, ',') &&
+	    !match_only(lx, '\'') &&
+	    !match_only(lx, ')') &&
+	    !match_only(lx, '\n') {
+		ch := advance(lx)
+		append(&buf, ch)
+	}
+
+	return string(buf[:])
 }
 
 @(private)
@@ -102,6 +160,24 @@ extract_literal :: proc(lx: ^Lexer) -> string {
 	    !match_only(lx, ';') &&
 	    !match_only(lx, ',') &&
 	    !match_only(lx, '\'') &&
+	    !match_only(lx, ')') &&
+	    !match_only(lx, '\n') {
+		ch := advance(lx)
+		append(&buf, ch)
+	}
+
+	return string(buf[:])
+}
+
+@(private)
+extract_identifier :: proc(lx: ^Lexer) -> string {
+	temp_idx := 0
+	buf := [dynamic]u8{}
+
+	for !is_at_end(lx^) &&
+	    !advance_if_matches(lx, ' ') &&
+	    !match_only(lx, ';') &&
+	    !match_only(lx, ',') &&
 	    !match_only(lx, ')') &&
 	    !match_only(lx, '\n') {
 		ch := advance(lx)
@@ -136,8 +212,8 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	if advance_if_matches(lx, ')') {
 		return token.build_token(token.Token_Type.RIGHT_PAREN, ")")
 	}
-	if advance_if_matches(lx, '\'') {
-		return token.build_token(token.Token_Type.SINGLE_QUOTE, "'")
+	if advance_if_matches(lx, '=') {
+		return token.build_token(token.Token_Type.EQUAL, "=")
 	}
 
 	// Identifying Keyword token
@@ -168,10 +244,21 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	if match_keyword(lx, "VALUES") {
 		return token.build_token(token.Token_Type.VALUES, "VALUES")
 	}
+	if match_keyword(lx, "WHERE") {
+		return token.build_token(token.Token_Type.WHERE, "WHERE")
+	}
 
-	// Identifying Literal token
-	str := extract_literal(lx)
-	return token.build_token(token.Token_Type.STRING, str)
+	if is_string(lx) {
+		str := extract_string(lx)
+		return token.build_token(token.Token_Type.STRING, str)
+	}
+	if is_digit(lx) {
+		str := extract_digit(lx)
+		return token.build_token(token.Token_Type.NUM, str)
+	}
+
+	str := extract_identifier(lx)
+	return token.build_token(token.Token_Type.IDENTIFIER, str)
 }
 
 extract_tokens :: proc(lx: ^Lexer) -> [dynamic]token.Token {

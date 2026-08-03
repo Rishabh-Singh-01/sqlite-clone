@@ -11,6 +11,7 @@ Token_Type :: enum {
 	INSERT,
 	INTO,
 	VALUES,
+	WHERE,
 
 	// Symbols
 	STAR,
@@ -19,9 +20,12 @@ Token_Type :: enum {
 	LEFT_PAREN,
 	RIGHT_PAREN,
 	SINGLE_QUOTE,
+	EQUAL,
 
 	// Literals
 	STRING,
+	NUM,
+	IDENTIFIER,
 
 	// Others
 	EOF,

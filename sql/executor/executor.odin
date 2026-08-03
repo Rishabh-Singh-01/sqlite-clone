@@ -3,9 +3,9 @@ package executor
 import "../../db/engine/"
 import "../../db/row"
 import "../../db/schema/"
+import "../../sql/expression/"
 import "../../sql/lexer/"
 import "../../sql/parser/"
-import "core:fmt"
 import "core:strconv"
 
 @(private)
@@ -22,9 +22,25 @@ map_parser_data_type_to_schema_col_type :: proc(
 }
 
 @(private)
+// TODO: this is hardcoded for id binary expression; later make it generic
 execute_select_statement :: proc(db: ^engine.DB, st: parser.Select_Statement) {
 	tb := engine.open_table(db, st.table)
-	engine.get_all(db, &tb)
+
+	col_expr := st.expr.left
+	if col_expr == nil {
+		engine.get_all(db, &tb)
+		return
+	}
+
+	if col_expr.(expression.Column_Expression).name == "id" {
+		right_expr := st.expr.right.(expression.Literal_Expression)
+		if s, ok := right_expr.(int); ok {
+			engine.get_by_index(db, &tb, u32(s))
+		}
+		return
+	}
+
+	panic("Select Statement Binary Expression should use 'id' column instead")
 }
 
 @(private)

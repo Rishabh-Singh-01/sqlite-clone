@@ -21,11 +21,11 @@ Create_Statement :: struct {
 }
 
 @(private)
-get_data_type :: proc(str: string) -> Table_Column_Data_Type {
-	if str == "TEXT" {
+get_data_type :: proc(tok: token.Token) -> Table_Column_Data_Type {
+	if tok.type == token.Token_Type.TEXT {
 		return Table_Column_Data_Type.TEXT
 	}
-	if str == "INT" {
+	if tok.type == token.Token_Type.INT {
 		return Table_Column_Data_Type.INT
 	}
 	return Table_Column_Data_Type.INVALID
@@ -65,19 +65,22 @@ expect_right_paren :: proc(pr: ^Parser) {
 add_table_columns_from_create_st :: proc(pr: ^Parser, st: ^Create_Statement) {
 	tok := next_token(pr)
 	col := Table_Column{}
-	assert(tok.type == token.Token_Type.STRING, "Expect Col Name here")
+	assert(tok.type == token.Token_Type.IDENTIFIER, "Expect Col Name here")
 	col.name = tok.lexeme
 	tok = next_token(pr)
-	assert(tok.type == token.Token_Type.STRING, "Expect Col data type here")
-	col.data_type = get_data_type(tok.lexeme)
+	assert(
+		tok.type == token.Token_Type.INT || tok.type == token.Token_Type.TEXT,
+		"Expect Col data type here",
+	)
+	col.data_type = get_data_type(tok)
 	append(&st.table_columns, col)
 }
 
 @(private)
 add_table_from_create_st :: proc(pr: ^Parser, st: ^Create_Statement) {
 	tok := next_token(pr)
-	if tok.type != token.Token_Type.STRING {
-		panic("Invalid Syntax; Got other instead of table in CREATE")
+	if tok.type != token.Token_Type.IDENTIFIER {
+		panic("Invalid Syntax; Got other instead of indentifier in CREATE")
 	}
 	st.table = tok.lexeme
 }

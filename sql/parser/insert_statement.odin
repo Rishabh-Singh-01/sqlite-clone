@@ -25,7 +25,7 @@ expect_values :: proc(pr: ^Parser) {
 @(private)
 add_table_from_insert_st :: proc(pr: ^Parser, st: ^Insert_Statement) {
 	tok := next_token(pr)
-	if tok.type != token.Token_Type.STRING {
+	if tok.type != token.Token_Type.IDENTIFIER {
 		panic("Invalid Syntax; Got other instead of table in INSERT")
 	}
 	st.table = tok.lexeme
