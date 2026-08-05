@@ -29,5 +29,5 @@ main :: proc() {
 	query := fmt.tprintf("INSERT INTO user (id, name) VALUES %s;", strings.join(parts[:], ", "))
 	executor.execute(&db, query)
 
-	executor.execute(&db, "Select * from user where id = 9;")
+	executor.execute(&db, "Select * from user where id < 63;")
 }

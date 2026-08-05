@@ -12,7 +12,7 @@ import "core:fmt"
 // HeapManager tracks the allocated pages for a given table's heap file.
 HeapManager :: struct {
 	hm_page:          page.Page,
-	// TODO: currently its in memory, later make it persist
+	// TODO: currently its in memory, later make it persist (i think i did it)
 	slotted_pages_id: [dynamic]u32,
 }
 

@@ -6,6 +6,7 @@ import "../../db/schema/"
 import "../../sql/expression/"
 import "../../sql/lexer/"
 import "../../sql/parser/"
+import "core:fmt"
 import "core:strconv"
 
 @(private)
@@ -32,10 +33,39 @@ execute_select_statement :: proc(db: ^engine.DB, st: parser.Select_Statement) {
 		return
 	}
 
-	if col_expr.(expression.Column_Expression).name == "id" {
+	if st.expr.operator == expression.Operator.LESS_THAN &&
+	   col_expr.(expression.Column_Expression).name == "id" {
 		right_expr := st.expr.right.(expression.Literal_Expression)
 		if s, ok := right_expr.(int); ok {
-			engine.get_by_index(db, &tb, u32(s))
+			engine.get_by_condn(db, &tb, u32(s), proc(a_key: u32, e_key: u32) -> bool {
+				return a_key < e_key
+			}, proc(k: u32, key: u32) -> bool {
+				return k < key
+			})
+		}
+		return
+	}
+	if st.expr.operator == expression.Operator.GREATER_THAN &&
+	   col_expr.(expression.Column_Expression).name == "id" {
+		right_expr := st.expr.right.(expression.Literal_Expression)
+		if s, ok := right_expr.(int); ok {
+			engine.get_by_condn(db, &tb, u32(s), proc(a_key: u32, e_key: u32) -> bool {
+				return a_key > e_key
+			}, proc(k: u32, key: u32) -> bool {
+				return k > key
+			})
+		}
+		return
+	}
+	if st.expr.operator == expression.Operator.EQUALS &&
+	   col_expr.(expression.Column_Expression).name == "id" {
+		right_expr := st.expr.right.(expression.Literal_Expression)
+		if s, ok := right_expr.(int); ok {
+			engine.get_by_condn(db, &tb, u32(s), proc(a_key: u32, e_key: u32) -> bool {
+				return a_key == e_key
+			}, proc(k: u32, key: u32) -> bool {
+				return k > key
+			})
 		}
 		return
 	}

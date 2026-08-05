@@ -151,6 +151,25 @@ write_catalog_row_to_buf :: proc(cr: Catalog_Row, buf: []u8) {
 	offset += _CATALOG_ROW_SCHEMA_ROOT_SIZE
 }
 
+update_catalog_row_index_page_to_buf :: proc(name_len: u32, buf: []u8, p_id: u32) {
+	offset := u32(0)
+
+	// [0..3] table_id
+	offset += _CATALOG_ROW_TABLE_ID_SIZE
+
+	// [4..7] table_name_len
+	offset += _CATALOG_ROW_TABLE_NAME_LEN_SIZE
+
+	// [8..8+name_len] table_name
+	offset += name_len
+
+	// [8+name_len..12+name_len] heap_root
+	offset += _CATALOG_ROW_HEAP_ROOT_SIZE
+
+	// [12+name_len..16+name_len] index_root
+	utils.write_u32le(offset, _CATALOG_ROW_INDEX_ROOT_SIZE, p_id, buf)
+}
+
 // ----- DESERIALIZATION -----
 
 read_catalog_row_from_page :: proc(

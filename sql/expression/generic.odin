@@ -75,5 +75,11 @@ get_operator :: proc(tok: token.Token) -> Operator {
 	if tok.type == token.Token_Type.EQUAL {
 		return Operator.EQUALS
 	}
+	if tok.type == token.Token_Type.LESS_THAN {
+		return Operator.LESS_THAN
+	}
+	if tok.type == token.Token_Type.GREATER_THAN {
+		return Operator.GREATER_THAN
+	}
 	return Operator.INVALID
 }

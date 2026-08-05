@@ -75,10 +75,10 @@ write_catalog_row_into_heap_page :: proc(
 }
 
 create_table :: proc(db: ^DB, name: string, sc: schema.Schema) {
-	val_heap_page := heap.get_new_heap_page(&db.catalog.heap_manager, &db.pg)
 	val_bt := btree.init_btree(&db.pg)
 	schema_page := write_schema_to_new_page(db, sc)
 	heap_manager := heap.init_heap_manager(&db.pg)
+	val_heap_page := heap.get_new_heap_page(&heap_manager, &db.pg)
 	cr_rid := write_catalog_row_into_heap_page(
 		db,
 		0,
@@ -150,13 +150,25 @@ debug_pages :: proc(db: ^DB) {
 // ----- ROW OPERATIONS -----
 
 insert_row :: proc(db: ^DB, t: ^table.Table, r: row.Row) {
-	len := codec.get_schema_serialized_len(t.sc)
-	buf := make([]u8, len)
+	length := codec.get_schema_serialized_len(t.sc)
+	buf := make([]u8, length)
 	defer (delete(buf))
 	codec.serialize_row(r, buf, 0)
 	rid := heap.insert_into_heap_page(&t.heap_manager, &db.pg, buf)
 	val := row.get_value_num(r, 0)
 	btree.insert_into_btree(&t.bt, common.Key_RID_Pair{key = u32(val), rid = rid}, &db.pg)
+
+	// just to flush the table index that might have been updated
+	new_rid := btree.get_by_key(&db.pg, &db.catalog.bt.root, 0)
+	pp, _ := pager.get_page_by_id(&db.pg, new_rid.page_id)
+	sl_pp := heap.init_slotted_page(pp)
+	catalog_row_len := catalog.get_catalog_row_len(u32(len(t.name)))
+	new_buf := make([]u8, catalog_row_len)
+	defer (delete(new_buf))
+	catalog.read_catalog_row_from_page(&db.pg, new_rid, catalog_row_len, new_buf)
+	catalog.update_catalog_row_index_page_to_buf(u32(len(t.name)), new_buf, t.bt.root.metadata.id)
+	heap.update_row_by_slot_id(sl_pp, new_rid.slot_num, new_buf)
+	pager.flush_page(&db.pg, pp)
 }
 
 get_all :: proc(db: ^DB, t: ^table.Table) {
@@ -164,6 +176,25 @@ get_all :: proc(db: ^DB, t: ^table.Table) {
 		cur_page, _ := pager.get_page_by_id(&db.pg, page_id)
 		cur_slotted_page := heap.init_slotted_page(cur_page)
 		heap.debug_page(cur_slotted_page)
+	}
+}
+
+get_by_condn :: proc(
+	db: ^DB,
+	t: ^table.Table,
+	idx: u32,
+	fn: proc(a_key: u32, e_key: u32) -> bool,
+	key_fn: proc(k: u32, key: u32) -> bool,
+) {
+	rids := btree.get_by_condn_rec(&db.pg, &t.bt.root, idx, fn, key_fn)
+	if len(rids) == 0 {
+		fmt.println("No idx exists for: ", idx)
+		return
+	}
+	for rid in rids {
+		cur_page, _ := pager.get_page_by_id(&db.pg, rid.page_id)
+		slotted_page := heap.init_slotted_page(cur_page)
+		heap.find_row_by_slot_id(slotted_page, rid.slot_num)
 	}
 }
 

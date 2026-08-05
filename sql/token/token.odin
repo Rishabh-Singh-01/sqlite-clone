@@ -21,6 +21,8 @@ Token_Type :: enum {
 	RIGHT_PAREN,
 	SINGLE_QUOTE,
 	EQUAL,
+	LESS_THAN,
+	GREATER_THAN,
 
 	// Literals
 	STRING,

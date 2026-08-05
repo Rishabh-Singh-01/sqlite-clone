@@ -238,7 +238,9 @@ split_internal :: proc(
 	right_idx := u32(0)
 	for i in promote_key_idx + 1 ..< total_key_store_len {
 		utils.write_u32le(
-			get_page_header_size() + (right_idx * get_key_page_id_size()) + get_page_page_id_size(),
+			get_page_header_size() +
+			(right_idx * get_key_page_id_size()) +
+			get_page_page_id_size(),
 			get_page_key_size(),
 			temp_key_store[i],
 			new_node.buf,

@@ -88,7 +88,6 @@ debug_hm_page :: proc(p: page.Page) {
 	idx := u32(0)
 	for idx < count {
 		p_id := utils.read_u32le(p.data, off, HM_PAGE_PAGE_ID_SIZE)
-		fmt.printfln("Heap Page Id => %d", p_id)
 		idx += 1
 		off += HM_PAGE_PAGE_ID_SIZE
 	}

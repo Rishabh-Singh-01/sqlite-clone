@@ -86,11 +86,7 @@ get_page_slots_count :: proc(p: Slotted_Page) -> u32 {
 
 @(private)
 get_free_space_start :: proc(p: page.Page) -> u32 {
-	return utils.read_u32le(
-		p.data,
-		common.PAGE_TYPE_SIZE,
-		(get_page_free_ptr_size() / 2),
-	)
+	return utils.read_u32le(p.data, common.PAGE_TYPE_SIZE, (get_page_free_ptr_size() / 2))
 }
 
 @(private)
@@ -185,6 +181,12 @@ update_page_row_bytes :: proc(p: ^Slotted_Page, row_size: u32, row: []u8) -> u32
 	flush_free_pointers(p)
 
 	return slot_num
+}
+
+update_row_by_slot_id :: proc(p: Slotted_Page, slot_id: u32, buf: []u8) {
+	pos := get_page_header_size() + (slot_id * get_page_free_ptr_size())
+	row_offset := utils.read_u32le(p.data, pos, get_page_free_ptr_size() / 2)
+	copy(p.data[row_offset:], buf)
 }
 
 // ----- LOOKUP -----

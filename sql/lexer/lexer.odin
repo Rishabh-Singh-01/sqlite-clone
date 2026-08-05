@@ -215,6 +215,12 @@ extract_token :: proc(lx: ^Lexer) -> token.Token {
 	if advance_if_matches(lx, '=') {
 		return token.build_token(token.Token_Type.EQUAL, "=")
 	}
+	if advance_if_matches(lx, '<') {
+		return token.build_token(token.Token_Type.LESS_THAN, "<")
+	}
+	if advance_if_matches(lx, '>') {
+		return token.build_token(token.Token_Type.GREATER_THAN, ">")
+	}
 
 	// Identifying Keyword token
 	if match_keyword(lx, "SELECT") {
